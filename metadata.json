@@ -1,0 +1,6 @@
+{
+  "name": "CyberForge Academy",
+  "description": "Zero-to-Hero Linux, Networking, and Ethical Hacking interactive learning platform for absolute beginners preparing for TryHackMe and Hack The Box CTFs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

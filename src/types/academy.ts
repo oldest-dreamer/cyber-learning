@@ -139,6 +139,28 @@ export interface OwaspVulnerabilityCard {
   howTheFixStopsIt: string;
 }
 
+export interface CodeExplorerLine {
+  lineNumber: number;
+  code: string;
+  conceptTag: string;
+  whatItDoesSimple: string;
+  whatItDoesTechnical: string;
+  whyItExists: string;
+  proTipOrPitfall?: string;
+}
+
+export interface CodeExplorerScript {
+  id: string;
+  title: string;
+  filename: string;
+  language: 'Bash' | 'Python';
+  purposeSimple: string;
+  purposeTechnical: string;
+  howToRunCommand: string;
+  sampleOutput: string;
+  lines: CodeExplorerLine[];
+}
+
 export interface Lesson {
   id: string;
   moduleId: string;
@@ -162,6 +184,8 @@ export interface Lesson {
   cyberLinuxBridge?: CyberLinuxBridge;
   // Optional Side-by-Side Vulnerable vs. Secure Fixed Code Cards (Module 10 OWASP Top 5)
   owaspVulnerabilities?: OwaspVulnerabilityCard[];
+  // Optional Reusable Line-by-Line Code Explorer Scripts (Stage 7 Modules 19 & 20)
+  codeExplorerScripts?: CodeExplorerScript[];
   // 2. Visual Mental Model (Interactive Flow / Diagram)
   visualModel: {
     title: string;

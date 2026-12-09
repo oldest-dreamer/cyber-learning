@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { X, Search, BookOpen, FileCode2, NotebookPen, Copy, Check, Trash2 } from 'lucide-react';
+import React, { useState, useRef } from 'react';
+import { X, Search, BookOpen, FileCode2, NotebookPen, Copy, Check, Trash2, FilePlus2 } from 'lucide-react';
 import { GLOSSARY_TERMS, CHEAT_SHEET_ENTRIES } from '../data/glossaryAndCheatsheet';
+import { buildBoxNoteTemplate } from '../data/boxNoteTemplate';
 import { CheatSheetEntry, GlossaryTerm } from '../types/academy';
 
 interface GlobalDrawersProps {
@@ -22,6 +23,11 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
   const [glossaryCategory, setGlossaryCategory] = useState<'All' | GlossaryTerm['category']>('All');
   const [cheatCategory, setCheatCategory] = useState<'All' | CheatSheetEntry['category']>('All');
   const [copiedCmd, setCopiedCmd] = useState<string | null>(null);
+  const [templateToast, setTemplateToast] = useState<boolean>(false);
+
+  const scratchpadTextareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const textareaHadFocusRef = useRef<boolean>(false);
+  const toastTimerRef = useRef<number | null>(null);
 
   if (!activeDrawer) return null;
 
@@ -46,6 +52,54 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
     setTimeout(() => setCopiedCmd(null), 1800);
   };
 
+  const handleInsertBoxNoteTemplate = () => {
+    const textarea = scratchpadTextareaRef.current;
+    const isFocused =
+      textarea !== null &&
+      (document.activeElement === textarea || textareaHadFocusRef.current);
+
+    // Never erase or replace existing notes (even if text is highlighted, insert at selectionEnd)
+    const rawPos =
+      isFocused && typeof textarea.selectionEnd === 'number'
+        ? textarea.selectionEnd
+        : scratchpadText.length;
+    const insertPos = Math.max(0, Math.min(rawPos, scratchpadText.length));
+
+    const template = buildBoxNoteTemplate(new Date());
+    const hasExistingNotes = scratchpadText.trim().length > 0;
+    const prefix = hasExistingNotes ? '\n\n' : '';
+
+    const before = scratchpadText.slice(0, insertPos);
+    const after = scratchpadText.slice(insertPos);
+    const suffix = after.length > 0 && !after.startsWith('\n') ? '\n\n' : '';
+
+    const updatedNotes = `${before}${prefix}${template}${suffix}${after}`;
+    onChangeScratchpad(updatedNotes);
+
+    const targetLineMarker = 'Box / room name:';
+    const markerIdx = template.indexOf(targetLineMarker);
+    const cursorOffset =
+      markerIdx !== -1
+        ? before.length + prefix.length + markerIdx + targetLineMarker.length
+        : before.length + prefix.length;
+
+    requestAnimationFrame(() => {
+      const el = scratchpadTextareaRef.current;
+      if (el) {
+        el.focus();
+        el.setSelectionRange(cursorOffset, cursorOffset);
+      }
+    });
+
+    setTemplateToast(true);
+    if (toastTimerRef.current) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setTemplateToast(false);
+    }, 2400);
+  };
+
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-slate-950/75 backdrop-blur-xs">
       <div
@@ -54,11 +108,11 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
         aria-modal="true"
       >
         {/* Drawer Header */}
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
             {activeDrawer === 'glossary' && (
               <>
-                <BookOpen className="w-5 h-5 text-emerald-400" />
+                <BookOpen className="w-5 h-5 text-emerald-400 shrink-0" />
                 <div>
                   <h2 className="text-base font-semibold text-slate-100">
                     Zero-Jargon Beginner Glossary
@@ -71,7 +125,7 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
             )}
             {activeDrawer === 'cheatsheet' && (
               <>
-                <FileCode2 className="w-5 h-5 text-cyan-400" />
+                <FileCode2 className="w-5 h-5 text-cyan-400 shrink-0" />
                 <div>
                   <h2 className="text-base font-semibold text-slate-100">
                     CTF Command Cheat Sheet
@@ -84,7 +138,7 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
             )}
             {activeDrawer === 'scratchpad' && (
               <>
-                <NotebookPen className="w-5 h-5 text-amber-400" />
+                <NotebookPen className="w-5 h-5 text-amber-400 shrink-0" />
                 <div>
                   <h2 className="text-base font-semibold text-slate-100">
                     CTF Target Scratchpad
@@ -99,7 +153,7 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer"
+            className="p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 transition-colors cursor-pointer shrink-0"
             aria-label="Close panel"
           >
             <X className="w-5 h-5" />
@@ -241,35 +295,48 @@ export const GlobalDrawers: React.FC<GlobalDrawersProps> = ({
           {/* 3. CTF SCRATCHPAD DRAWER */}
           {activeDrawer === 'scratchpad' && (
             <div className="flex flex-col h-full space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs text-slate-400">
-                  Quick Templates:
-                </span>
-                <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-400">
+                    Quick Templates:
+                  </span>
+                  {templateToast && (
+                    <span
+                      role="status"
+                      aria-live="polite"
+                      className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-xs font-medium bg-emerald-950/90 text-emerald-300 border border-emerald-700/60"
+                    >
+                      <Check className="w-3.5 h-3.5 text-emerald-400" />
+                      Template inserted
+                    </span>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    onClick={() =>
-                      onChangeScratchpad(
-                        scratchpadText +
-                          `\n\n=== NEW CTF TARGET BOX ===\nTarget IP: 10.10.x.x\nOpen Ports (nmap -sV):\n- 22/tcp (SSH)\n- 80/tcp (HTTP)\nWeb Clues (/robots.txt):\n- \nFlags Captured:\n- user.txt: \n- root.txt: `
-                      )
-                    }
-                    className="px-2.5 py-1 text-xs font-medium bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 rounded transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    onPointerDown={() => {
+                      textareaHadFocusRef.current =
+                        document.activeElement === scratchpadTextareaRef.current;
+                    }}
+                    onClick={handleInsertBoxNoteTemplate}
+                    className="min-h-9 px-3 py-1.5 text-xs font-medium bg-slate-800 hover:bg-slate-700 active:bg-slate-600 text-emerald-300 border border-slate-700 rounded-lg inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
                   >
-                    + Insert CTF Box Template
+                    <FilePlus2 className="w-3.5 h-3.5 text-emerald-400" />
+                    Insert Box Note Template
                   </button>
                   <button
                     type="button"
                     onClick={() => onChangeScratchpad('')}
-                    className="px-2.5 py-1 text-xs font-medium bg-slate-950 hover:bg-slate-800 text-slate-400 border border-slate-800 rounded inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-9 px-2.5 py-1.5 text-xs font-medium bg-slate-950 hover:bg-slate-800 text-slate-400 border border-slate-800 rounded-lg inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 touch-manipulation"
                   >
-                    <Trash2 className="w-3 h-3" />
+                    <Trash2 className="w-3.5 h-3.5" />
                     Clear
                   </button>
                 </div>
               </div>
 
               <textarea
+                ref={scratchpadTextareaRef}
                 value={scratchpadText}
                 onChange={(e) => onChangeScratchpad(e.target.value)}
                 rows={18}

@@ -9,6 +9,9 @@ import { STAGE4_MODULE_11 } from './stage4_mod11';
 import { STAGE4_MODULE_12 } from './stage4_mod12';
 import { STAGE5_MODULE_13 } from './stage5_mod13';
 import { STAGE5_MODULE_14, STAGE5_MODULE_15 } from './stage5_finale';
+import { STAGE6_SYSADMIN } from './stage6_sysadmin';
+import { STAGE7_CODING } from './stage7_coding';
+import { STAGE8_BLUETEAM } from './stage8_blueteam';
 
 const MODULE_1_FILESYSTEM: Record<string, VirtualFileNode> = {
   home: {
@@ -1115,5 +1118,8 @@ export const CURRICULUM_STAGES: StageItem[] = [
       STAGE5_MODULE_14,
       STAGE5_MODULE_15
     ]
-  }
+  },
+  STAGE6_SYSADMIN,
+  STAGE7_CODING,
+  STAGE8_BLUETEAM
 ];

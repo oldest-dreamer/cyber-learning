@@ -16,16 +16,53 @@ import {
   Sparkles,
   ChevronDown,
   ChevronRight,
-  Terminal
+  Terminal,
+  ShieldCheck,
+  FolderGit2,
+  Zap,
+  GraduationCap,
+  Settings,
+  Search
 } from 'lucide-react';
 import { CURRICULUM_STAGES } from './data/curriculum';
+import { PREFLIGHT_STAGE } from './data/preflight';
+import { STAGE9_MISSING_ESSENTIALS } from './data/stage9_mod23';
 import { GLOSSARY_TERMS } from './data/glossaryAndCheatsheet';
 import { Lesson, ModuleItem, StageItem } from './types/academy';
 import { LessonView } from './components/LessonView';
 import { GlobalDrawers } from './components/GlobalDrawers';
+import { CodeAnalysisLab } from './components/CodeAnalysisLab';
+import { CODE_ANALYSIS_CHALLENGES } from './data/codeAnalysisData';
+import { ProjectsHub } from './components/ProjectsHub';
+import { PORTFOLIO_PROJECTS } from './data/projectsData';
+import { PracticeArena, FlashcardMasteryStatus } from './components/PracticeArena';
+import { COMMAND_BUILDER_CHALLENGES } from './data/practiceData';
+import { COMMAND_FLASHCARDS } from './data/flashcardsData';
+import { ExamsAndMastery, SavedExamResult } from './components/ExamsAndMastery';
+import { STAGE_CHECKPOINT_EXAMS } from './data/examsData';
+import { SettingsModal } from './components/SettingsModal';
+import { shouldShowBackupReminderDot } from './lib/backup';
+import { GlobalSearch } from './components/GlobalSearch';
+
+// Ensure Stage 9 bonus modules are registered in the shared CURRICULUM_STAGES array read by Global Search
+if (!CURRICULUM_STAGES.some((s) => s.id === STAGE9_MISSING_ESSENTIALS.id)) {
+  CURRICULUM_STAGES.push(STAGE9_MISSING_ESSENTIALS);
+}
+
+// Strictly Stages 0–8 (Modules 1–22) for core progress %, Stage exams, and Certificate thresholds
+const CORE_CURRICULUM_STAGES: StageItem[] = CURRICULUM_STAGES.filter(
+  (stage) => stage.number >= 0 && stage.number <= 8
+);
 
 const STORAGE_KEYS = {
   COMPLETED_LESSONS: 'cyberforge_completed_lessons_v1',
+  SOLVED_CODE_ANALYSIS: 'cyberforge_solved_code_analysis_v1',
+  COMPLETED_PROJECT_MILESTONES: 'cyberforge_project_milestones_v1',
+  PRACTICE_BEST_STREAK: 'cyberforge_practice_best_streak_v1',
+  SOLVED_COMMAND_BUILDER: 'cyberforge_solved_cmd_builder_v1',
+  FLASHCARD_MASTERY: 'cyberforge_flashcard_mastery_v1',
+  EXAM_RESULTS: 'cyberforge_exam_results_v1',
+  LEARNER_NAME: 'cyberforge_learner_name_v1',
   TOTAL_XP: 'cyberforge_total_xp_v1',
   SCRATCHPAD: 'cyberforge_scratchpad_v1',
   TECH_MODE: 'cyberforge_tech_mode_v1'
@@ -45,8 +82,14 @@ const DEFAULT_SCRATCHPAD = `=== CYBERFORGE CTF FIELD NOTES ===
 - Checklist: curl -i -> /robots.txt -> gobuster`;
 
 export default function App() {
-  // Flatten all active lessons from Stage 0 and Stage 1
-  const allActiveLessons: Lesson[] = CURRICULUM_STAGES.flatMap((stage) =>
+  // Flatten all Stage 0–8 lessons (used strictly for Stage 0–8 progress % & exams)
+  const allActiveLessons: Lesson[] = CORE_CURRICULUM_STAGES.flatMap((stage) =>
+    stage.modules.flatMap((mod) => mod.lessons)
+  );
+
+  // Sidebar groups: Pre-Flight (Module 0) at top above Stage 0, Stages 0–8, and Stage 9 below Stage 8
+  const sidebarStages: StageItem[] = [PREFLIGHT_STAGE, ...CURRICULUM_STAGES];
+  const allNavigableLessons: Lesson[] = sidebarStages.flatMap((stage) =>
     stage.modules.flatMap((mod) => mod.lessons)
   );
 
@@ -59,13 +102,21 @@ export default function App() {
   } | null>(null);
 
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(true);
+  const [activeWorkspaceTab, setActiveWorkspaceTab] = useState<
+    'curriculum' | 'code-analysis' | 'projects-hub' | 'practice-arena' | 'exams-mastery'
+  >('curriculum');
   const [expandedStages, setExpandedStages] = useState<Record<string, boolean>>({
+    preflight: true,
     'stage-0': true,
     'stage-1': true,
     'stage-2': true,
     'stage-3': true,
     'stage-4': true,
-    'stage-5': true
+    'stage-5': true,
+    'stage-6': true,
+    'stage-7': true,
+    'stage-8': true,
+    'stage-9': true
   });
 
   // Persistent state in localStorage
@@ -75,6 +126,73 @@ export default function App() {
       return saved ? JSON.parse(saved) : {};
     } catch {
       return {};
+    }
+  });
+
+  const [solvedCodeSnippets, setSolvedCodeSnippets] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.SOLVED_CODE_ANALYSIS);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [completedProjectMilestones, setCompletedProjectMilestones] = useState<
+    Record<string, boolean>
+  >(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.COMPLETED_PROJECT_MILESTONES);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [bestQuizStreak, setBestQuizStreak] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.PRACTICE_BEST_STREAK);
+      return saved ? Number(saved) : 0;
+    } catch {
+      return 0;
+    }
+  });
+
+  const [solvedBuilderIds, setSolvedBuilderIds] = useState<Record<string, boolean>>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.SOLVED_COMMAND_BUILDER);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [flashcardStatus, setFlashcardStatus] = useState<
+    Record<string, FlashcardMasteryStatus>
+  >(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.FLASHCARD_MASTERY);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [examResults, setExamResults] = useState<Record<string, SavedExamResult>>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.EXAM_RESULTS);
+      return saved ? JSON.parse(saved) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  const [learnerName, setLearnerName] = useState<string>(() => {
+    try {
+      const saved = localStorage.getItem(STORAGE_KEYS.LEARNER_NAME);
+      return saved !== null ? saved : 'CyberForge Operator';
+    } catch {
+      return 'CyberForge Operator';
     }
   });
 
@@ -122,6 +240,71 @@ export default function App() {
 
   useEffect(() => {
     try {
+      localStorage.setItem(STORAGE_KEYS.SOLVED_CODE_ANALYSIS, JSON.stringify(solvedCodeSnippets));
+    } catch {
+      // ignore storage errors
+    }
+  }, [solvedCodeSnippets]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.COMPLETED_PROJECT_MILESTONES,
+        JSON.stringify(completedProjectMilestones)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [completedProjectMilestones]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.PRACTICE_BEST_STREAK, String(bestQuizStreak));
+    } catch {
+      // ignore storage errors
+    }
+  }, [bestQuizStreak]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.SOLVED_COMMAND_BUILDER,
+        JSON.stringify(solvedBuilderIds)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [solvedBuilderIds]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        STORAGE_KEYS.FLASHCARD_MASTERY,
+        JSON.stringify(flashcardStatus)
+      );
+    } catch {
+      // ignore storage errors
+    }
+  }, [flashcardStatus]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.EXAM_RESULTS, JSON.stringify(examResults));
+    } catch {
+      // ignore storage errors
+    }
+  }, [examResults]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.LEARNER_NAME, learnerName);
+    } catch {
+      // ignore storage errors
+    }
+  }, [learnerName]);
+
+  useEffect(() => {
+    try {
       localStorage.setItem(STORAGE_KEYS.TOTAL_XP, String(totalXp));
     } catch {
       // ignore
@@ -151,16 +334,126 @@ export default function App() {
     }
   };
 
+  const handleSolveCodeSnippet = (snippetId: string, xpReward: number) => {
+    if (!solvedCodeSnippets[snippetId]) {
+      setSolvedCodeSnippets((prev) => ({ ...prev, [snippetId]: true }));
+      setTotalXp((prev) => prev + xpReward);
+    }
+  };
+
+  const handleToggleProjectMilestone = (milestoneId: string, xpReward: number) => {
+    setCompletedProjectMilestones((prev) => {
+      const wasDone = !!prev[milestoneId];
+      const nextState = { ...prev, [milestoneId]: !wasDone };
+      setTotalXp((currXp) => (wasDone ? Math.max(0, currXp - xpReward) : currXp + xpReward));
+      return nextState;
+    });
+  };
+
+  const handleUpdateBestStreak = (newStreak: number) => {
+    setBestQuizStreak((prev) => Math.max(prev, newStreak));
+  };
+
+  const handleSolveBuilderChallenge = (challengeId: string, xpReward: number) => {
+    if (!solvedBuilderIds[challengeId]) {
+      setSolvedBuilderIds((prev) => ({ ...prev, [challengeId]: true }));
+      setTotalXp((prev) => prev + xpReward);
+    }
+  };
+
+  const handleAwardQuizXp = (xp: number) => {
+    setTotalXp((prev) => prev + xp);
+  };
+
+  const handleMarkFlashcard = (cardId: string, status: FlashcardMasteryStatus) => {
+    setFlashcardStatus((prev) => {
+      const wasMastered = prev[cardId] === 'mastered';
+      if (!wasMastered && status === 'mastered') {
+        setTotalXp((curr) => curr + 15);
+      }
+      return { ...prev, [cardId]: status };
+    });
+  };
+
+  const handleResetFlashcards = () => {
+    setFlashcardStatus({});
+  };
+
+  const handleRecordExamResult = (
+    examId: string,
+    score: number,
+    totalQuestions: number,
+    passed: boolean,
+    xpReward: number
+  ) => {
+    const pct = Math.round((score / totalQuestions) * 100);
+    setExamResults((prev) => {
+      const existing = prev[examId];
+      const wasPassedBefore = !!existing?.passed;
+      if (!wasPassedBefore && passed) {
+        setTotalXp((curr) => curr + xpReward);
+      }
+      const nextBestScore = existing ? Math.max(existing.bestScore, score) : score;
+      const nextBestPercent = existing ? Math.max(existing.bestPercent, pct) : pct;
+      return {
+        ...prev,
+        [examId]: {
+          examId,
+          bestScore: nextBestScore,
+          totalQuestions,
+          bestPercent: nextBestPercent,
+          passed: wasPassedBefore || passed,
+          attempts: (existing?.attempts || 0) + 1,
+          lastCompletedAt: new Date().toISOString()
+        }
+      };
+    });
+  };
+
+  const handleJumpToModuleLesson = (moduleNumber: number) => {
+    const allModules = sidebarStages.flatMap((s) => s.modules);
+    const targetMod = allModules.find((m) => m.number === moduleNumber);
+    if (targetMod && targetMod.lessons[0]) {
+      setPreviewLockedModule(null);
+      setSelectedLessonId(targetMod.lessons[0].id);
+      setActiveWorkspaceTab('curriculum');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  };
+
+  const solvedCodeCount = CODE_ANALYSIS_CHALLENGES.filter(
+    (c) => !!solvedCodeSnippets[c.id]
+  ).length;
+
+  const allProjectMilestones = PORTFOLIO_PROJECTS.flatMap((p) => p.milestones);
+  const completedMilestoneCount = allProjectMilestones.filter(
+    (m) => !!completedProjectMilestones[m.id]
+  ).length;
+
+  const solvedBuilderCount = COMMAND_BUILDER_CHALLENGES.filter(
+    (c) => !!solvedBuilderIds[c.id]
+  ).length;
+
+  const masteredFlashcardCount = COMMAND_FLASHCARDS.filter(
+    (c) => flashcardStatus[c.id] === 'mastered'
+  ).length;
+
+  const passedCheckpointExamsCount = STAGE_CHECKPOINT_EXAMS.filter(
+    (e) => !!examResults[e.id]?.passed
+  ).length;
+
   const handleAppendScratchpad = (note: string) => {
     setScratchpadText((prev) => `${prev.trim()}\n\n${note}`);
     setActiveDrawer('scratchpad');
   };
 
-  const currentLessonIndex = allActiveLessons.findIndex((l) => l.id === selectedLessonId);
+  const currentLessonIndex = allNavigableLessons.findIndex((l) => l.id === selectedLessonId);
   const currentLesson =
-    allActiveLessons[currentLessonIndex] || allActiveLessons[0];
-  const hasNextLesson = currentLessonIndex < allActiveLessons.length - 1;
+    allNavigableLessons[currentLessonIndex] || allActiveLessons[0];
+  const hasNextLesson =
+    currentLessonIndex >= 0 && currentLessonIndex < allNavigableLessons.length - 1;
 
+  // Stage 0–8 progress percentage remains strictly calculated from Stages 0–8 (allActiveLessons)
   const completedCount = allActiveLessons.filter((l) => completedLessons[l.id]).length;
   const progressPercent = Math.round((completedCount / allActiveLessons.length) * 100);
 
@@ -170,7 +463,7 @@ export default function App() {
     if (nextUnsolved) {
       setSelectedLessonId(nextUnsolved.id);
     } else if (hasNextLesson) {
-      setSelectedLessonId(allActiveLessons[currentLessonIndex + 1].id);
+      setSelectedLessonId(allNavigableLessons[currentLessonIndex + 1].id);
     } else {
       setSelectedLessonId(allActiveLessons[0].id);
     }
@@ -178,6 +471,22 @@ export default function App() {
 
   const selectedQuickGlossary =
     GLOSSARY_TERMS.find((g) => g.term === quickTerm) || GLOSSARY_TERMS[0];
+
+  const [settingsOpen, setSettingsOpen] = useState<boolean>(false);
+  const [searchOpen, setSearchOpen] = useState<boolean>(false);
+  const [, setLastBackupStamp] = useState<string>('');
+
+  const hasSavedProgress =
+    totalXp > 0 ||
+    completedCount > 0 ||
+    solvedCodeCount > 0 ||
+    completedMilestoneCount > 0 ||
+    solvedBuilderCount > 0 ||
+    masteredFlashcardCount > 0 ||
+    bestQuizStreak > 0 ||
+    Object.keys(examResults).length > 0;
+
+  const showBackupDot = shouldShowBackupReminderDot(hasSavedProgress);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 flex flex-col">
@@ -233,8 +542,40 @@ export default function App() {
           </button>
         </nav>
 
-        {/* Zone 3: 1 primary action */}
-        <div className="flex items-center gap-3 shrink-0">
+        {/* Zone 3: Search trigger + Settings gear button + 1 primary action */}
+        <div className="flex items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => setSearchOpen(true)}
+            className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-emerald-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg inline-flex items-center gap-2 transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Open Global Search (Ctrl+K)"
+            title="Search Lessons, Glossary & Cheat Sheet (Ctrl/Cmd+K or /)"
+          >
+            <Search className="w-3.5 h-3.5 text-emerald-400" />
+            <span className="hidden sm:inline">Search</span>
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono bg-slate-950 text-slate-400 border border-slate-800 rounded">
+              Ctrl+K
+            </kbd>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSettingsOpen(true)}
+            className="relative p-2 text-slate-300 hover:text-emerald-400 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-lg transition-colors cursor-pointer"
+            aria-label="Open Settings and Progress Backup"
+            title={
+              showBackupDot
+                ? 'Settings & Backup (Reminder: Export a progress backup)'
+                : 'Settings & Backup'
+            }
+          >
+            <Settings className="w-4 h-4" />
+            {showBackupDot && (
+              <span
+                className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-slate-950"
+                aria-label="Backup needed indicator"
+              />
+            )}
+          </button>
           <button
             type="button"
             onClick={handleJumpToNextUnsolved}
@@ -335,7 +676,7 @@ export default function App() {
             <div className="p-4 border-b border-slate-800 bg-slate-950/60 space-y-2.5">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-slate-200">
-                  Academy Progress (Stages 0–5)
+                  Academy Progress (Stages 0–8)
                 </span>
                 <span className="font-mono text-emerald-400 font-semibold">
                   {completedCount}/{allActiveLessons.length} Labs ({progressPercent}%)
@@ -348,16 +689,125 @@ export default function App() {
                 />
               </div>
               <div className="flex items-center justify-between text-xs text-slate-400">
-                <span>Rank: {totalXp >= 5000 ? 'CTF Ready Grandmaster' : totalXp >= 4000 ? 'Root Escalator' : totalXp >= 3500 ? 'Foothold Architect' : totalXp >= 3000 ? 'Reverse Shell Handler' : totalXp >= 2600 ? 'Web Exploit Hunter' : totalXp >= 2200 ? 'Mini-Box Conqueror' : totalXp >= 1800 ? 'Recon Specialist' : totalXp >= 1200 ? 'Linux Power User' : totalXp >= 900 ? 'Pipeline Architect' : totalXp >= 600 ? 'File Detective' : totalXp >= 300 ? 'CTF Operator' : 'Zero-Assumption Cadet'}</span>
-                <span className="font-mono text-slate-300">{totalXp} / 5350 XP</span>
+                <span>Rank: {totalXp >= 10500 ? 'CyberForge Arena Legend' : totalXp >= 9500 ? 'CyberForge Master Builder' : totalXp >= 8500 ? 'Purple Team Grandmaster' : totalXp >= 7500 ? 'AppSec & CTF Grandmaster' : totalXp >= 6800 ? 'Cyber Toolsmith & Architect' : totalXp >= 6000 ? 'Linux & CTF Architect' : totalXp >= 5000 ? 'CTF Ready Grandmaster' : totalXp >= 4000 ? 'Root Escalator' : totalXp >= 3500 ? 'Foothold Architect' : totalXp >= 3000 ? 'Reverse Shell Handler' : totalXp >= 2600 ? 'Web Exploit Hunter' : totalXp >= 2200 ? 'Mini-Box Conqueror' : totalXp >= 1800 ? 'Recon Specialist' : totalXp >= 1200 ? 'Linux Power User' : totalXp >= 900 ? 'Pipeline Architect' : totalXp >= 600 ? 'File Detective' : totalXp >= 300 ? 'CTF Operator' : 'Zero-Assumption Cadet'}</span>
+                <span className="font-mono text-slate-300">{totalXp} / 11700 XP</span>
               </div>
             </div>
 
-            {/* 5 Stages / 15 Modules Accordion List */}
+            {/* Top-Level Sidebar Tab Switcher: Roadmap vs. Code Analysis Lab vs. Projects Hub vs. Practice Arena */}
+            <div className="p-2.5 border-b border-slate-800 bg-slate-950/90 space-y-1.5">
+              <div className="text-[11px] font-mono uppercase tracking-wider text-slate-400 px-1">
+                Top-Level Academy Modes
+              </div>
+              <div className="grid grid-cols-2 gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('curriculum')}
+                  className={`p-2 rounded-lg text-left border transition-colors cursor-pointer flex flex-col justify-between ${
+                    activeWorkspaceTab === 'curriculum'
+                      ? 'bg-emerald-950/70 border-emerald-500 text-slate-100'
+                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <Terminal className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                    <span className="text-[10px] font-mono text-emerald-400">
+                      {completedCount}/{allActiveLessons.length}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold mt-1 leading-tight">
+                    Stages 0–8 Roadmap
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('code-analysis')}
+                  className={`p-2 rounded-lg text-left border transition-colors cursor-pointer flex flex-col justify-between ${
+                    activeWorkspaceTab === 'code-analysis'
+                      ? 'bg-emerald-950/70 border-emerald-500 text-slate-100'
+                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                    <span className="text-[10px] font-mono text-cyan-300">
+                      {solvedCodeCount}/{CODE_ANALYSIS_CHALLENGES.length}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold mt-1 leading-tight">
+                    Code Analysis Lab
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('projects-hub')}
+                  className={`p-2 rounded-lg text-left border transition-colors cursor-pointer flex flex-col justify-between ${
+                    activeWorkspaceTab === 'projects-hub'
+                      ? 'bg-emerald-950/70 border-emerald-500 text-slate-100'
+                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <FolderGit2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="text-[10px] font-mono text-amber-300">
+                      {completedMilestoneCount}/{allProjectMilestones.length}
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold mt-1 leading-tight">
+                    Projects Hub
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('practice-arena')}
+                  className={`p-2 rounded-lg text-left border transition-colors cursor-pointer flex flex-col justify-between ${
+                    activeWorkspaceTab === 'practice-arena'
+                      ? 'bg-emerald-950/70 border-emerald-500 text-slate-100'
+                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <Zap className="w-3.5 h-3.5 text-purple-400 shrink-0" />
+                    <span className="text-[10px] font-mono text-purple-300">
+                      {solvedBuilderCount}/20 · {masteredFlashcardCount}/54
+                    </span>
+                  </div>
+                  <div className="text-[11px] font-bold mt-1 leading-tight">
+                    Practice Arena
+                  </div>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setActiveWorkspaceTab('exams-mastery')}
+                  className={`col-span-2 p-2.5 rounded-lg text-left border transition-colors cursor-pointer flex items-center justify-between ${
+                    activeWorkspaceTab === 'exams-mastery'
+                      ? 'bg-emerald-950/70 border-emerald-500 text-slate-100'
+                      : 'bg-slate-900/70 border-slate-800 text-slate-300 hover:bg-slate-900'
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <GraduationCap className="w-4 h-4 text-emerald-400 shrink-0" />
+                    <span className="text-[11px] font-bold leading-tight">
+                      Exams &amp; Mastery (Stage Exams · 40-Q Simulator · Certificate)
+                    </span>
+                  </div>
+                  <span className="text-[10px] font-mono text-emerald-400 shrink-0">
+                    {passedCheckpointExamsCount}/{STAGE_CHECKPOINT_EXAMS.length} Passed
+                  </span>
+                </button>
+              </div>
+            </div>
+
+            {/* Pre-Flight + Stages 0–8 Accordion List */}
             <div className="flex-1 overflow-y-auto p-3 space-y-3">
-              {CURRICULUM_STAGES.map((stage) => {
+              {sidebarStages.map((stage) => {
                 const isExpanded = !!expandedStages[stage.id];
                 const isStageActive = stage.status === 'active';
+                const isPreflight = stage.id === 'preflight';
 
                 return (
                   <div
@@ -376,11 +826,16 @@ export default function App() {
                     >
                       <div className="space-y-1">
                         <div className="text-xs font-mono font-semibold text-emerald-400">
-                          Stage {stage.number} ·{' '}
-                          {isStageActive ? 'Active Foundation' : 'Ready to Unlock / Load Next'}
+                          {isPreflight
+                            ? 'Pre-Flight · Always Unlocked'
+                            : `Stage ${stage.number} · ${
+                                isStageActive
+                                  ? 'Active Foundation'
+                                  : 'Ready to Unlock / Load Next'
+                              }`}
                         </div>
                         <div className="text-xs sm:text-sm font-semibold text-slate-100 leading-snug">
-                          {stage.title.replace(/^Stage \d+:\s*/, '')}
+                          {stage.title.replace(/^(Stage \d+|Pre-Flight):\s*/, '')}
                         </div>
                       </div>
                       {isExpanded ? (
@@ -396,16 +851,18 @@ export default function App() {
                           const firstLesson = mod.lessons[0];
                           const isDone = firstLesson ? !!completedLessons[firstLesson.id] : false;
                           const isSelected =
-                            (!previewLockedModule &&
+                            activeWorkspaceTab === 'curriculum' &&
+                            ((!previewLockedModule &&
                               firstLesson &&
                               firstLesson.id === selectedLessonId) ||
-                            previewLockedModule?.module.id === mod.id;
+                              previewLockedModule?.module.id === mod.id);
 
                           return (
                             <button
                               key={mod.id}
                               type="button"
                               onClick={() => {
+                                setActiveWorkspaceTab('curriculum');
                                 if (mod.unlocked && firstLesson) {
                                   setPreviewLockedModule(null);
                                   setSelectedLessonId(firstLesson.id);
@@ -450,7 +907,52 @@ export default function App() {
 
         {/* Main Content Canvas */}
         <main className="flex-1 overflow-y-auto px-4 sm:px-8 pt-8">
-          {previewLockedModule ? (
+          {activeWorkspaceTab === 'exams-mastery' ? (
+            <ExamsAndMastery
+              stages={CORE_CURRICULUM_STAGES}
+              completedLessons={completedLessons}
+              totalXp={totalXp}
+              bestQuizStreak={bestQuizStreak}
+              solvedCodeCount={solvedCodeCount}
+              totalCodeCount={CODE_ANALYSIS_CHALLENGES.length}
+              completedMilestoneCount={completedMilestoneCount}
+              totalMilestoneCount={allProjectMilestones.length}
+              solvedBuilderCount={solvedBuilderCount}
+              masteredFlashcardCount={masteredFlashcardCount}
+              examResults={examResults}
+              onRecordExamResult={handleRecordExamResult}
+              learnerName={learnerName}
+              onChangeLearnerName={setLearnerName}
+              onJumpToModuleLesson={handleJumpToModuleLesson}
+            />
+          ) : activeWorkspaceTab === 'practice-arena' ? (
+            <PracticeArena
+              bestQuizStreak={bestQuizStreak}
+              onUpdateBestStreak={handleUpdateBestStreak}
+              solvedBuilderIds={solvedBuilderIds}
+              onSolveBuilderChallenge={handleSolveBuilderChallenge}
+              onAwardQuizXp={handleAwardQuizXp}
+              flashcardStatus={flashcardStatus}
+              onMarkFlashcard={handleMarkFlashcard}
+              onResetFlashcards={handleResetFlashcards}
+            />
+          ) : activeWorkspaceTab === 'projects-hub' ? (
+            <ProjectsHub
+              completedMilestones={completedProjectMilestones}
+              onToggleMilestone={handleToggleProjectMilestone}
+              isTechnicalMode={isTechnicalMode}
+              onToggleMode={setIsTechnicalMode}
+              onSaveToScratchpad={handleAppendScratchpad}
+            />
+          ) : activeWorkspaceTab === 'code-analysis' ? (
+            <CodeAnalysisLab
+              solvedSnippets={solvedCodeSnippets}
+              onSolveSnippet={handleSolveCodeSnippet}
+              isTechnicalMode={isTechnicalMode}
+              onToggleMode={setIsTechnicalMode}
+              onSaveToScratchpad={handleAppendScratchpad}
+            />
+          ) : previewLockedModule ? (
             /* Clean Roadmap Syllabus Preview when user clicks a Stage 2–5 "Ready to Unlock / Load Next" module */
             <div className="max-w-3xl mx-auto border border-slate-800 bg-slate-900/60 rounded-xl p-8 space-y-6 my-6">
               <div className="flex items-center justify-between">
@@ -512,7 +1014,7 @@ export default function App() {
               onCompleteLesson={handleCompleteLesson}
               onNextLesson={() => {
                 if (hasNextLesson) {
-                  setSelectedLessonId(allActiveLessons[currentLessonIndex + 1].id);
+                  setSelectedLessonId(allNavigableLessons[currentLessonIndex + 1].id);
                   window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
               }}
@@ -530,6 +1032,33 @@ export default function App() {
         scratchpadText={scratchpadText}
         onChangeScratchpad={setScratchpadText}
         isTechnicalMode={isTechnicalMode}
+      />
+
+      {/* Settings & Progress Backup Modal */}
+      <SettingsModal
+        isOpen={settingsOpen}
+        onClose={() => setSettingsOpen(false)}
+        learnerName={learnerName}
+        onChangeLearnerName={setLearnerName}
+        onBackupExported={(iso) => setLastBackupStamp(iso)}
+      />
+
+      {/* Global Search Modal (Ctrl/Cmd+K or /) */}
+      <GlobalSearch
+        isOpen={searchOpen}
+        onOpen={() => setSearchOpen(true)}
+        onClose={() => setSearchOpen(false)}
+        onSelectLesson={(moduleNumber, lessonId) => {
+          if (moduleNumber !== undefined) {
+            handleJumpToModuleLesson(moduleNumber);
+          } else if (lessonId) {
+            setPreviewLockedModule(null);
+            setSelectedLessonId(lessonId);
+            setActiveWorkspaceTab('curriculum');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }
+        }}
+        onOpenDrawer={(drawer) => setActiveDrawer(drawer)}
       />
     </div>
   );

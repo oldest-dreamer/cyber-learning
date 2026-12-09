@@ -10,17 +10,23 @@ import {
   MousePointerClick,
   FolderTree,
   DoorOpen,
-  Globe
+  Globe,
+  Star
 } from 'lucide-react';
 import { Lesson, CommandToken } from '../types/academy';
 import { InteractiveTerminal } from './InteractiveTerminal';
 import { PermissionDecoder } from './PermissionDecoder';
 import { WebFlawPlayground } from './WebFlawPlayground';
+import { CodeExplorer } from './CodeExplorer';
+import { LogViewerLab } from './LogViewerLab';
 import {
   CTF_5_PHASE_CHECKLIST,
   STUCK_DECISION_TREE,
   RECOMMENDED_THM_ROADMAP
 } from '../data/stage5_finale';
+import { useBookmarks } from '../lib/bookmarks';
+import { getThmRoom } from '../data/thmRooms';
+import { ThmRoomCard } from './ThmRoomCard';
 
 interface LessonViewProps {
   lesson: Lesson;
@@ -43,6 +49,9 @@ export const LessonView: React.FC<LessonViewProps> = ({
   hasNextLesson,
   onSaveToScratchpad
 }) => {
+  const { isBookmarked, toggleBookmark } = useBookmarks();
+  const lessonBookmarked = isBookmarked(lesson.id);
+
   // Interactive Visual Mental Model state
   const [activeStepIdx, setActiveStepIdx] = useState<number>(0);
 
@@ -127,9 +136,29 @@ export const LessonView: React.FC<LessonViewProps> = ({
               </>
             )}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold text-slate-100 tracking-tight">
-            {lesson.title}
-          </h1>
+          <div className="flex items-start gap-3">
+            <h1 className="text-2xl sm:text-3xl font-bold text-slate-100 tracking-tight">
+              {lesson.title}
+            </h1>
+            <button
+              type="button"
+              onClick={() => toggleBookmark(lesson.id, lesson.title)}
+              title="Bookmark this lesson"
+              aria-label="Bookmark this lesson"
+              aria-pressed={lessonBookmarked}
+              className={`mt-1 p-2 rounded-lg border transition-colors cursor-pointer shrink-0 focus:outline-none focus:ring-2 focus:ring-amber-400 ${
+                lessonBookmarked
+                  ? 'bg-amber-950/60 border-amber-500/70 text-amber-400 hover:bg-amber-950'
+                  : 'bg-slate-900 border-slate-800 text-slate-400 hover:text-amber-300 hover:border-slate-700'
+              }`}
+            >
+              <Star
+                className={`w-4 h-4 ${
+                  lessonBookmarked ? 'fill-amber-400 text-amber-400' : ''
+                }`}
+              />
+            </button>
+          </div>
           <p className="text-sm sm:text-base text-slate-400 max-w-3xl">
             {lesson.subtitle}
           </p>
@@ -662,6 +691,28 @@ export const LessonView: React.FC<LessonViewProps> = ({
         {lesson.moduleId === 'mod-10' && (
           <div className="pt-2">
             <WebFlawPlayground isTechnicalMode={isTechnicalMode} />
+          </div>
+        )}
+
+        {/* Stage 7 Reusable Line-by-Line Code Explorer (Modules 19 & 20) */}
+        {lesson.codeExplorerScripts && lesson.codeExplorerScripts.length > 0 && (
+          <div className="pt-2">
+            <CodeExplorer
+              scripts={lesson.codeExplorerScripts}
+              isTechnicalMode={isTechnicalMode}
+              onSaveToScratchpad={onSaveToScratchpad}
+            />
+          </div>
+        )}
+
+        {/* Stage 8 Interactive Simulated Log Viewer & Forensics Dissector (Modules 21 & 22) */}
+        {(lesson.moduleId === 'mod-21' || lesson.moduleId === 'mod-22') && (
+          <div className="pt-2">
+            <LogViewerLab
+              moduleId={lesson.moduleId}
+              isTechnicalMode={isTechnicalMode}
+              onSaveToScratchpad={onSaveToScratchpad}
+            />
           </div>
         )}
 
@@ -1277,6 +1328,11 @@ export const LessonView: React.FC<LessonViewProps> = ({
           </div>
         </div>
       </section>
+
+      {(() => {
+        const thmRoom = getThmRoom(lesson.moduleId, lesson);
+        return thmRoom ? <ThmRoomCard room={thmRoom} /> : null;
+      })()}
     </div>
   );
 };

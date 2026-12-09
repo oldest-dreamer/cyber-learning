@@ -926,6 +926,27 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
       case 'python3':
       case 'python': {
+        if (args.some((a) => a.includes('http_log_auditor.py'))) {
+          return {
+            output: [
+              '[*] Loading endpoints.json into Python dictionary...',
+              '[200 OK] Exposed route found: http://10.10.250.55/index.html',
+              '[200 OK] Exposed route found: http://10.10.250.55/admin-debug-config'
+            ].join('\n'),
+            newDir: currentDir
+          };
+        }
+        if (args.some((a) => a.includes('integrity_hasher.py'))) {
+          return {
+            output: [
+              'Computed SHA-256: 3a91c8e4d7b20f15a6c9e8d4f2b1a0c7e6d5f4a3b2c1d0e9f8a7b6c5d4e3f2a1',
+              'Trusted Baseline: 8f434346648f6b96df89dda901c5176b10a6d83961dd3c1ac88b59b2dc327aa4',
+              '[ALERT] File integrity mismatch! Binary was modified!',
+              'Verification Flag: flag{python_cyber_toolsmith_20}'
+            ].join('\n'),
+            newDir: currentDir
+          };
+        }
         return {
           output: [
             `[PTY Allocated] Upgraded dumb Netcat shell to full interactive /bin/bash TTY!`,
@@ -966,6 +987,196 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         };
       }
 
+      case 'systemctl': {
+        const subCmd = (args[0] || 'status').toLowerCase();
+        const svcName = (args[1] || 'apache2').replace(/\.service$/i, '');
+        if (subCmd === 'status') {
+          if (svcName === 'ssh' || svcName === 'sshd') {
+            return {
+              output: [
+                '● ssh.service - OpenBSD Secure Shell server',
+                '     Loaded: loaded (/lib/systemd/system/ssh.service; enabled; vendor preset: enabled)',
+                '     Active: active (running) since Mon 2026-12-08 06:00:00 UTC; 4h 30min ago',
+                '       Docs: man:sshd(8)',
+                '   Main PID: 842 (sshd)',
+                '      Tasks: 1 (limit: 4612)',
+                '     Memory: 3.4M',
+                '     CGroup: /system.slice/ssh.service',
+                '             └─842 "sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups"',
+                '',
+                'Dec 08 06:00:00 prod-node systemd[1]: Started OpenBSD Secure Shell server.'
+              ].join('\n'),
+              newDir: currentDir
+            };
+          }
+          return {
+            output: [
+              `● ${svcName}.service - The Apache HTTP Web Server`,
+              `     Loaded: loaded (/lib/systemd/system/${svcName}.service; enabled; vendor preset: enabled)`,
+              `     Active: active (running) since Mon 2026-12-08 06:00:12 UTC; 4h 18min ago`,
+              `   Main PID: 1124 (${svcName})`,
+              `      Tasks: 55 (limit: 4612)`,
+              `     Memory: 24.8M`,
+              `     CGroup: /system.slice/${svcName}.service`,
+              `             ├─1124 /usr/sbin/${svcName} -k start`,
+              `             └─1125 /usr/sbin/${svcName} -k start`
+            ].join('\n'),
+            newDir: currentDir
+          };
+        }
+        return {
+          output: `[systemd] Executed "systemctl ${subCmd} ${svcName}.service" successfully.`,
+          newDir: currentDir
+        };
+      }
+
+      case 'top':
+      case 'htop': {
+        return {
+          output: [
+            'top - 10:35:01 up 4:35,  1 user,  load average: 1.98, 1.85, 1.72',
+            'Tasks: 114 total,   2 running, 112 sleeping,   0 stopped,   0 zombie',
+            '%Cpu(s): 96.4 us,  2.1 sy,  0.0 ni,  1.5 id,  0.0 wa,  0.0 hi,  0.0 si',
+            'MiB Mem :   3942.0 total,   1420.5 free,   1310.2 used,   1211.3 buff/cache',
+            '',
+            '    PID USER      PR  NI    VIRT    RES    SHR S  %CPU  %MEM     TIME+ COMMAND',
+            '   4812 www-data  20   0  412800 128400   2100 R  94.8   3.2  42:19.04 .rogue_miner',
+            '   1124 root      20   0  218400  24800  14200 S   0.7   0.6   0:04.12 apache2',
+            '    842 root      20   0   15420   3400   2800 S   0.0   0.1   0:00.45 sshd',
+            '      1 root      20   0  166240  11400   8100 S   0.0   0.3   0:02.18 systemd',
+            '',
+            '[Alert: PID 4812 (.rogue_miner) is burning 94.8% CPU! Terminate it with: kill -9 4812]'
+          ].join('\n'),
+          newDir: currentDir
+        };
+      }
+
+      case 'kill': {
+        const pidTarget = args[args.length - 1] || '';
+        if (pidTarget === '4812' || args.includes('4812')) {
+          return {
+            output: [
+              '[SIGKILL -9 sent to PID 4812 (.rogue_miner)]',
+              '[+] Rogue background process terminated! CPU usage dropped from 96.4% -> 1.2%.',
+              '[+] Recovered Process Memory Token: flag{systemd_process_hunter_16}'
+            ].join('\n'),
+            newDir: currentDir
+          };
+        }
+        return {
+          output: `kill: (${pidTarget || 'pid'}) - Process terminated or no such process.`,
+          newDir: currentDir
+        };
+      }
+
+      case 'ip': {
+        return {
+          output: [
+            '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default',
+            '    inet 127.0.0.1/8 scope host lo',
+            '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default',
+            '    link/ether 02:42:0a:0a:fa:0c brd ff:ff:ff:ff:ff:ff',
+            `    inet ${lab.targetIp}/24 brd 10.10.250.255 scope global eth0`,
+            '3: tun0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UNKNOWN',
+            '    inet 10.10.14.22/23 scope global tun0'
+          ].join('\n'),
+          newDir: currentDir
+        };
+      }
+
+      case 'ufw': {
+        return {
+          output: [
+            'Status: active',
+            'Logging: on (low)',
+            'Default: deny (incoming), allow (outgoing), disabled (routed)',
+            '',
+            'To                         Action      From',
+            '--                         ------      ----',
+            '22/tcp                     ALLOW IN    Anywhere',
+            '80/tcp                     ALLOW IN    Anywhere',
+            '3306/tcp                   DENY IN     Anywhere'
+          ].join('\n'),
+          newDir: currentDir
+        };
+      }
+
+      case 'ssh-keygen': {
+        return {
+          output: [
+            'Generating public/private ed25519 key pair.',
+            'Your identification has been saved in /home/cadet/.ssh/id_ed25519 (600 permissions)',
+            'Your public key has been saved in /home/cadet/.ssh/id_ed25519.pub (644 permissions)',
+            'The key fingerprint is:',
+            'SHA256:9xK4bLm2vPq8TzW1yR5nJ7cE3hF6gD0sA2uV4wX8yZ0 cadet@cyberforge'
+          ].join('\n'),
+          newDir: currentDir
+        };
+      }
+
+      case 'tar': {
+        const isExtract = args.some((a) => a.includes('x'));
+        if (isExtract) {
+          const targetExtractPath = resolvePath('extracted_loot.txt', currentDir);
+          writeToFileNode(
+            targetExtractPath,
+            '=== SYSDAMIN & CTF ARCHIVE LOOT ===\nExtracted from backup_archive.tar.gz\nFlag: flag{stage6_sysadmin_archive_master_18}',
+            false
+          );
+          return {
+            output: [
+              'extracted_loot.txt',
+              '[+] Archive unpacked cleanly! Run "ls -la" or "cat extracted_loot.txt" to inspect the extracted file.'
+            ].join('\n'),
+            newDir: currentDir
+          };
+        }
+        return {
+          output: 'backup_archive.tar.gz created successfully.',
+          newDir: currentDir
+        };
+      }
+
+      case 'unzip': {
+        return {
+          output: 'Archive unpacked cleanly into current directory.',
+          newDir: currentDir
+        };
+      }
+
+      case 'df': {
+        return {
+          output: [
+            'Filesystem      Size  Used Avail Use% Mounted on',
+            'udev            1.9G     0  1.9G   0% /dev',
+            '/dev/sda1        40G   11G   27G  29% /',
+            'tmpfs           395M  1.2M  394M   1% /run'
+          ].join('\n'),
+          newDir: currentDir
+        };
+      }
+
+      case 'du': {
+        return {
+          output: `4.0K\t${args[args.length - 1] && !args[args.length - 1].startsWith('-') ? args[args.length - 1] : currentDir}`,
+          newDir: currentDir
+        };
+      }
+
+      case 'apt':
+      case 'dpkg': {
+        return {
+          output: [
+            'Listing... Done',
+            'apache2/jammy-updates,now 2.4.52-1ubuntu4.9 amd64 [installed]',
+            'openssh-server/jammy-updates,now 1:8.9p1-3ubuntu0.10 amd64 [installed]',
+            'sudo/jammy-updates,now 1.9.9-1ubuntu2.4 amd64 [installed]',
+            'ufw/jammy,now 0.36.1-4build1 all [installed]'
+          ].join('\n'),
+          newDir: currentDir
+        };
+      }
+
       default: {
         // Check if running a local script like ./ping_sweep.sh
         if (cmd.startsWith('./')) {
@@ -997,6 +1208,69 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
                 '    [RED/YELLOW] * * * * * root /opt/cleanup.sh (World-Writable 777!)',
                 '=================================================================',
                 '[Actionable Next Step: Run "sudo find . -exec /bin/sh \\; -quit"]'
+              ].join('\n'),
+              newDir: currentDir
+            };
+          }
+          if (scriptName === 'auto_backup.sh') {
+            const arg1 = args[0] || '';
+            if (!arg1) {
+              return {
+                output: 'Usage: ./auto_backup.sh <directory_path>\n[Exit Code: 1]',
+                newDir: currentDir,
+                isError: true
+              };
+            }
+            return {
+              output: `[+] Backup saved to backup_2026-12-09.tar.gz for target "${arg1}" (Exit Code: 0)`,
+              newDir: currentDir
+            };
+          }
+          if (scriptName === 'health_check.sh') {
+            return {
+              output: [
+                '=== System Health Audit for cyberforge ===',
+                '[OK] Service ssh is ACTIVE (Exit Code: 0)',
+                '[OK] Service apache2 is ACTIVE (Exit Code: 0)',
+                '[OK] Service ufw is ACTIVE (Exit Code: 0)'
+              ].join('\n'),
+              newDir: currentDir
+            };
+          }
+          if (scriptName === 'failed_login_counter.sh') {
+            const logArg = args[0] || '';
+            if (!logArg) {
+              return {
+                output: 'Error: Log file not found! Pass /var/log/auth.log as $1.\n[Exit Code: 1]',
+                newDir: currentDir,
+                isError: true
+              };
+            }
+            return {
+              output: [
+                `[*] Scanning $1 (${logArg}) with grep -c "Failed password"...`,
+                '[SECURITY ALERT] 7 failed SSH logins detected! (Threshold: -gt 5)',
+                'Alert Token: flag{bash_automation_script_crafter_19}'
+              ].join('\n'),
+              newDir: currentDir
+            };
+          }
+          if (scriptName === 'http_log_auditor.py') {
+            return {
+              output: [
+                '[*] Loading endpoints.json into Python dictionary...',
+                '[200 OK] Exposed route found: http://10.10.250.55/index.html',
+                '[200 OK] Exposed route found: http://10.10.250.55/admin-debug-config'
+              ].join('\n'),
+              newDir: currentDir
+            };
+          }
+          if (scriptName === 'integrity_hasher.py') {
+            return {
+              output: [
+                'Computed SHA-256: 3a91c8e4d7b20f15a6c9e8d4f2b1a0c7e6d5f4a3b2c1d0e9f8a7b6c5d4e3f2a1',
+                '[ALERT] File integrity mismatch! Binary was modified!',
+                'Verification Flag: flag{python_cyber_toolsmith_20}'
               ].join('\n'),
               newDir: currentDir
             };
@@ -1202,6 +1476,20 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       ? ['sudo -l', 'find / -perm -u=s 2>/dev/null', 'cat /etc/crontab', 'sudo find . -exec /bin/sh \\; -quit']
       : lab.id === 'lab-14-1'
       ? ['ls -la', 'cat battle_plan.txt']
+      : lab.id === 'lab-16-1'
+      ? ['systemctl status apache2', 'top', 'kill -9 4812', 'cat /etc/crontab']
+      : lab.id === 'lab-17-1'
+      ? ['ip a', 'cat /etc/hosts', 'ufw status', 'cat ~/.ssh/authorized_keys']
+      : lab.id === 'lab-18-1'
+      ? ['systemctl status ssh', 'tar -xzvf backup_archive.tar.gz', 'ufw status', 'cat extracted_loot.txt']
+      : lab.id === 'lab-19-1'
+      ? ['./auto_backup.sh /var/www/html', './health_check.sh', './failed_login_counter.sh /var/log/auth.log']
+      : lab.id === 'lab-20-1'
+      ? ['cat endpoints.json', 'python3 http_log_auditor.py', 'python3 integrity_hasher.py']
+      : lab.id === 'lab-21-1'
+      ? ['grep "Failed password" /var/log/auth.log', 'grep "sudo:" /var/log/auth.log', 'grep "10.10.99.77" /var/log/apache2/access.log | grep " 200 "']
+      : lab.id === 'lab-22-1'
+      ? ['cat capture_summary.pcap.txt', 'grep "DNS" capture_summary.pcap.txt', 'grep "4444" capture_summary.pcap.txt']
       : ['nmap 10.10.250.99 && gobuster dir -u http://10.10.250.99 -w common.txt', 'curl http://10.10.250.99/forge-notes.txt', 'ssh forgeuser@10.10.250.99', 'sudo -l && sudo find . -exec /bin/sh \\; -quit'];
 
   return (

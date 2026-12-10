@@ -1,4 +1,5 @@
 import { CURRICULUM_STAGES } from '../data/curriculum';
+import { PREFLIGHT_STAGE } from '../data/preflight';
 import { GLOSSARY_TERMS, CHEAT_SHEET_ENTRIES } from '../data/glossaryAndCheatsheet';
 
 export interface SearchEntryTarget {
@@ -108,8 +109,12 @@ export function getSearchIndex(): SearchIndexEntry[] {
 
   const index: SearchIndexEntry[] = [];
 
-  // 1. Index all modules across Stages 0-8 lazily
-  for (const stage of CURRICULUM_STAGES ?? []) {
+  // 1. Index Pre-Flight (Module 0) + all modules across Stages 0-11 lazily
+  const allIndexedStages = [
+    PREFLIGHT_STAGE,
+    ...(CURRICULUM_STAGES ?? []).filter((s) => s?.id !== PREFLIGHT_STAGE.id)
+  ];
+  for (const stage of allIndexedStages) {
     const stageLabel = stage?.title ?? `Stage ${stage?.number ?? ''}`;
     for (const mod of stage?.modules ?? []) {
       const modTitle = mod?.title ?? `Module ${mod?.number ?? ''}`;

@@ -1,6 +1,24 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Terminal, CheckCircle2, HelpCircle, Flag, RotateCcw, Sparkles, Copy, Check } from 'lucide-react';
 import { TerminalLabConfig, VirtualFileNode } from '../types/academy';
+import {
+  LsLongEntry,
+  formatLsLong,
+  formatId,
+  formatSudoList,
+  formatIpAddr,
+  formatPing,
+  formatNslookup,
+  formatDig,
+  formatSsTuln,
+  formatBashCommandNotFound,
+  formatLsNoSuchFile,
+  formatCatNoSuchFile,
+  formatCatIsDirectory,
+  formatCatPermissionDenied,
+  formatBashPermissionDenied
+} from '../lib/terminalFormatters';
+import { formatNmap, formatGobuster, formatCurl } from '../lib/reconFormatters';
 
 interface TerminalLine {
   id: string;
@@ -257,7 +275,7 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
       case 'id':
         return {
-          output: `uid=1000(${lab.username}) gid=1000(${lab.username}) groups=1000(${lab.username}),24(cdrom),27(sudo)`,
+          output: formatId(lab.username),
           newDir: currentDir
         };
 
@@ -276,11 +294,26 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         const node = getNodeAtPath(targetPath);
 
         if (!node) {
-          return { output: `ls: cannot access '${pathArg}': No such file or directory`, newDir: currentDir, isError: true };
+          return { output: formatLsNoSuchFile(pathArg), newDir: currentDir, isError: true };
         }
         if (node.type === 'file') {
           return {
-            output: showLong ? `${node.permissions} 1 ${node.owner} ${node.owner} ${node.content?.length || 64} Dec 08 09:00 ${node.name}` : node.name,
+            output: showLong
+              ? formatLsLong(
+                  [
+                    {
+                      permissions: node.permissions,
+                      links: 1,
+                      owner: node.owner,
+                      group: node.owner,
+                      size: node.content?.length || 64,
+                      date: 'Dec 08 09:00',
+                      name: node.name
+                    }
+                  ],
+                  false
+                )
+              : node.name,
             newDir: currentDir
           };
         }
@@ -295,17 +328,41 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
           };
         }
 
-        const linesOut: string[] = [];
+        const entries: LsLongEntry[] = [];
         if (showHidden) {
-          linesOut.push(`drwxr-xr-x  3 ${lab.username} ${lab.username} 4096 Dec 08 09:00 .`);
-          linesOut.push(`drwxr-xr-x  4 root  root  4096 Dec 08 09:00 ..`);
+          entries.push({
+            permissions: 'drwxr-xr-x',
+            links: 3,
+            owner: lab.username,
+            group: lab.username,
+            size: 4096,
+            date: 'Dec 08 09:00',
+            name: '.'
+          });
+          entries.push({
+            permissions: 'drwxr-xr-x',
+            links: 4,
+            owner: 'root',
+            group: 'root',
+            size: 4096,
+            date: 'Dec 08 09:00',
+            name: '..'
+          });
         }
         children.forEach((c) => {
           const size = c.type === 'dir' ? 4096 : c.content?.length || 128;
           const displayName = c.type === 'dir' ? `${c.name}/` : c.name;
-          linesOut.push(`${c.permissions}  1 ${c.owner.padEnd(6)} ${c.owner.padEnd(6)} ${String(size).padStart(4)} Dec 08 09:15 ${displayName}`);
+          entries.push({
+            permissions: c.permissions,
+            links: c.type === 'dir' ? 2 : 1,
+            owner: c.owner,
+            group: c.owner,
+            size,
+            date: 'Dec 08 09:15',
+            name: displayName
+          });
         });
-        return { output: linesOut.join('\n'), newDir: currentDir };
+        return { output: formatLsLong(entries, true), newDir: currentDir };
       }
 
       case 'cd': {
@@ -331,10 +388,17 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
         const targetPath = resolvePath(args[0], currentDir);
         const node = getNodeAtPath(targetPath);
         if (!node) {
-          return { output: `cat: ${args[0]}: No such file or directory (Tip: run "ls -la" to check exact spelling)`, newDir: currentDir, isError: true };
+          return { output: formatCatNoSuchFile(args[0]), newDir: currentDir, isError: true };
         }
         if (node.type === 'dir') {
-          return { output: `cat: ${args[0]}: Is a directory (Use "cd ${args[0]}" to enter a directory)`, newDir: currentDir, isError: true };
+          return { output: formatCatIsDirectory(args[0]), newDir: currentDir, isError: true };
+        }
+        if (
+          node.owner === 'root' &&
+          (node.permissions === '-rw-------' || node.permissions === '-r--------') &&
+          lab.username !== 'root'
+        ) {
+          return { output: formatCatPermissionDenied(args[0]), newDir: currentDir, isError: true };
         }
         return { output: node.content || '', newDir: currentDir };
       }
@@ -695,9 +759,7 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       case 'sudo': {
         if (args.includes('-l')) {
           return {
-            output:
-              lab.sudoAllowed ||
-              `Matching Defaults entries for ${lab.username} on ${lab.hostname}:\n    env_reset, mail_badpass\n\nUser ${lab.username} may run the following commands on ${lab.hostname}:\n    (root) NOPASSWD: /usr/bin/find`,
+            output: formatSudoList(lab.username, lab.hostname, lab.sudoAllowed),
             newDir: currentDir
           };
         }
@@ -721,17 +783,38 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       }
 
       case 'ping': {
-        const target = args.find((a) => !a.startsWith('-') && a !== '3' && a !== '4' && a !== '1') || lab.targetIp;
+        let count = 4;
+        const cIdx = args.indexOf('-c');
+        const nonFlagArgs: string[] = [];
+        for (let i = 0; i < args.length; i++) {
+          if (args[i] === '-c' && args[i + 1] !== undefined) {
+            const parsed = parseInt(args[i + 1], 10);
+            if (!isNaN(parsed) && parsed > 0) {
+              count = parsed;
+            }
+            i++;
+          } else if (args[i].startsWith('-c') && args[i].length > 2) {
+            const parsed = parseInt(args[i].slice(2), 10);
+            if (!isNaN(parsed) && parsed > 0) {
+              count = parsed;
+            }
+          } else if (!args[i].startsWith('-')) {
+            nonFlagArgs.push(args[i]);
+          }
+        }
+        const target =
+          (cIdx === -1 ? nonFlagArgs[0] : nonFlagArgs[0]) ||
+          lab.targetIp ||
+          '10.10.10.15';
+        const resolvedIp =
+          target === 'localhost'
+            ? '127.0.0.1'
+            : /^\d+\.\d+\.\d+\.\d+$/.test(target)
+            ? target
+            : lab.targetIp || '10.10.10.15';
+
         return {
-          output: [
-            `PING ${target} (${target}) 56(84) bytes of data.`,
-            `64 bytes from ${target}: icmp_seq=1 ttl=64 time=14.3 ms`,
-            `64 bytes from ${target}: icmp_seq=2 ttl=64 time=13.8 ms`,
-            `64 bytes from ${target}: icmp_seq=3 ttl=64 time=14.1 ms`,
-            `--- ${target} ping statistics ---`,
-            `3 packets transmitted, 3 received, 0% packet loss, time 2003ms`,
-            `[Beginner Note: 0% packet loss means the target house is AWAKE and reachable! TTL=64 indicates a Linux machine.]`
-          ].join('\n'),
+          output: formatPing(target, resolvedIp, count, false),
           newDir: currentDir
         };
       }
@@ -743,7 +826,7 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
             protocol: 'tcp',
             state: 'open',
             service: 'ssh',
-            version: 'OpenSSH 8.9p1 Ubuntu',
+            version: 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6',
             beginnerNote: 'Door 22: SSH Remote Terminal'
           },
           {
@@ -751,70 +834,41 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
             protocol: 'tcp',
             state: 'open',
             service: 'http',
-            version: 'Apache httpd 2.4.52',
+            version: 'Apache httpd 2.4.52 ((Ubuntu))',
             beginnerNote: 'Door 80: HTTP Web Server'
           }
         ];
-        const showVersion = args.some((a) => a.includes('V') || a.includes('A') || a.includes('C'));
-        const rows = ports.map((p) => {
-          const portCol = `${p.port}/${p.protocol}`.padEnd(10);
-          const stateCol = p.state.padEnd(8);
-          const svcCol = p.service.padEnd(10);
-          const verCol = showVersion ? p.version : '(Run with -sV to see software version banner!)';
-          return `${portCol}${stateCol}${svcCol}${verCol}`;
-        });
+
+        const { output, outFile } = formatNmap(lab.targetIp, ports, args);
+        if (outFile) {
+          const targetPath = resolvePath(outFile, currentDir);
+          writeToFileNode(targetPath, output, false);
+        }
 
         return {
-          output: [
-            `Starting Nmap 7.94SVN ( https://nmap.org ) at 2026-12-08 09:30 UTC`,
-            `Nmap scan report for ${lab.targetIp}`,
-            `Host is up (0.014s latency).`,
-            `Not shown: 997 closed tcp ports (conn-refused)`,
-            `PORT      STATE   SERVICE   VERSION`,
-            ...rows,
-            ``,
-            `Nmap done: 1 IP address (1 host up) scanned in 1.42 seconds`
-          ].join('\n'),
+          output,
           newDir: currentDir
         };
       }
 
       case 'curl': {
-        const showHeaders = args.includes('-i') || args.includes('-I') || args.includes('-v');
-        const urlArg = args.find((a) => !a.startsWith('-')) || `http://${lab.targetIp}/`;
-        let pathPart = '/';
-        let fullPathAndQuery = '/';
-        try {
-          if (urlArg.includes('://')) {
-            const u = new URL(urlArg);
-            pathPart = u.pathname || '/';
-            fullPathAndQuery = (u.pathname || '/') + (u.search || '');
-          } else if (urlArg.includes('/')) {
-            pathPart = '/' + urlArg.split('/').slice(1).join('/');
-            fullPathAndQuery = pathPart;
+        const routes = lab.simulatedNetwork?.httpRoutes || {
+          '/': {
+            status: 200,
+            statusText: 'OK',
+            headers: {
+              Server: 'Apache/2.4.52 (Ubuntu)',
+              'Content-Type': 'text/html; charset=UTF-8'
+            },
+            body: `<html><body><h1>${lab.hostname} Web Portal</h1></body></html>`
           }
-        } catch {
-          pathPart = '/';
-          fullPathAndQuery = '/';
-        }
-
-        const routes = lab.simulatedNetwork?.httpRoutes || {};
-        const route = routes[fullPathAndQuery] || routes[pathPart] || {
-          status: 404,
-          statusText: 'Not Found',
-          headers: { Server: 'CyberForge-Web/2.1' },
-          body: `404 Not Found: The requested path "${pathPart}" does not exist on this server.`
         };
-
-        const headerLines = [
-          `HTTP/1.1 ${route.status} ${route.statusText}`,
-          ...Object.entries(route.headers).map(([k, v]) => `${k}: ${v}`),
-          ''
-        ];
-
+        const out = formatCurl(args, lab.targetIp, routes);
+        const isConnErr = out.startsWith('curl: (7)') || out.startsWith('curl: try');
         return {
-          output: showHeaders ? [...headerLines, route.body].join('\n') : route.body,
-          newDir: currentDir
+          output: out,
+          newDir: currentDir,
+          isError: isConnErr
         };
       }
 
@@ -822,29 +876,17 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       case 'gobuster': {
         const dirs = lab.simulatedNetwork?.hiddenDirs || [
           { path: '/index.html', status: 200, size: 412 },
-          { path: '/robots.txt', status: 200, size: 96 },
-          { path: '/admin', status: 403, size: 199 },
+          { path: '/robots.txt', status: 200, size: 68 },
+          { path: '/admin', status: 301, size: 312 },
           { path: '/secret-portal', status: 200, size: 318 }
         ];
-        const interestingHit =
-          dirs.find((d) => d.status === 200 && d.path !== '/index.html' && d.path !== '/robots.txt')?.path ||
-          '/secret-portal';
+        const routes = lab.simulatedNetwork?.httpRoutes || {};
+        const out = formatGobuster(args, lab.targetIp, dirs, routes);
+        const isMissingUrl = out.startsWith('Error: required flag(s)');
         return {
-          output: [
-            `===============================================================`,
-            `Gobuster v3.6 — Directory & File Enumeration Mode`,
-            `===============================================================`,
-            `[+] Url:                     http://${lab.targetIp}`,
-            `[+] Wordlist:                common.txt`,
-            `[+] Status codes:            200,204,301,302,307,401,403`,
-            `===============================================================`,
-            ...dirs.map(
-              (d) => `${d.path.padEnd(22)} (Status: ${d.status}) [Size: ${d.size}]`
-            ),
-            `===============================================================`,
-            `[Beginner Tip: Status 200 means readable! Try running: curl http://${lab.targetIp}${interestingHit}]`
-          ].join('\n'),
-          newDir: currentDir
+          output: out,
+          newDir: currentDir,
+          isError: isMissingUrl
         };
       }
 
@@ -1071,14 +1113,66 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
 
       case 'ip': {
         return {
+          output: formatIpAddr('10.9.1.23/17', lab.targetIp || '10.10.10.15'),
+          newDir: currentDir
+        };
+      }
+
+      case 'nslookup': {
+        const domainArg = args.find((a) => !a.startsWith('-')) || 'academy.lab';
+        const resolvedIp =
+          domainArg === 'localhost'
+            ? '127.0.0.1'
+            : /^\d+\.\d+\.\d+\.\d+$/.test(domainArg)
+            ? domainArg
+            : lab.targetIp || '10.10.10.15';
+        return {
+          output: formatNslookup(domainArg, resolvedIp),
+          newDir: currentDir
+        };
+      }
+
+      case 'dig': {
+        const shortMode = args.some((a) => a.toLowerCase() === '+short');
+        const domainArg =
+          args.find((a) => !a.startsWith('-') && !a.startsWith('+')) || 'academy.lab';
+        const resolvedIp =
+          domainArg === 'localhost'
+            ? '127.0.0.1'
+            : /^\d+\.\d+\.\d+\.\d+$/.test(domainArg)
+            ? domainArg
+            : lab.targetIp || '10.10.10.15';
+        return {
+          output: formatDig(domainArg, resolvedIp, shortMode),
+          newDir: currentDir
+        };
+      }
+
+      case 'ss': {
+        const labPorts = (lab.simulatedNetwork?.ports || [])
+          .filter((p) => p.state === 'open')
+          .map((p) => ({
+            port: p.port,
+            protocol: p.protocol,
+            localAddr: p.port === 80 ? '*' : '0.0.0.0'
+          }));
+        return {
+          output: formatSsTuln(labPorts),
+          newDir: currentDir
+        };
+      }
+
+      case 'traceroute': {
+        const targetArg = args.find((a) => !a.startsWith('-')) || lab.targetIp || '10.10.10.15';
+        const resolvedIp =
+          /^\d+\.\d+\.\d+\.\d+$/.test(targetArg)
+            ? targetArg
+            : lab.targetIp || '10.10.10.15';
+        return {
           output: [
-            '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default',
-            '    inet 127.0.0.1/8 scope host lo',
-            '2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default',
-            '    link/ether 02:42:0a:0a:fa:0c brd ff:ff:ff:ff:ff:ff',
-            `    inet ${lab.targetIp}/24 brd 10.10.250.255 scope global eth0`,
-            '3: tun0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UNKNOWN',
-            '    inet 10.10.14.22/23 scope global tun0'
+            `traceroute to ${targetArg} (${resolvedIp}), 30 hops max, 60 byte packets`,
+            ` 1  10.9.0.1 (10.9.0.1)  18.412 ms  18.295 ms  18.210 ms`,
+            ` 2  ${resolvedIp} (${resolvedIp})  29.104 ms  28.982 ms  28.915 ms`
           ].join('\n'),
           newDir: currentDir
         };
@@ -1187,7 +1281,7 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
           }
           if (!scriptNode.permissions.includes('x')) {
             return {
-              output: `bash: ${cmd}: Permission denied (Tip: Run "chmod +x ${scriptName}" first to make it executable!)`,
+              output: formatBashPermissionDenied(cmd),
               newDir: currentDir,
               isError: true
             };
@@ -1285,7 +1379,7 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
           };
         }
         return {
-          output: `bash: ${cmd}: command not found. Type "help" to see all supported beginner commands.`,
+          output: formatBashCommandNotFound(cmd),
           newDir: currentDir,
           isError: true
         };
@@ -1490,6 +1584,8 @@ export const InteractiveTerminal: React.FC<InteractiveTerminalProps> = ({
       ? ['grep "Failed password" /var/log/auth.log', 'grep "sudo:" /var/log/auth.log', 'grep "10.10.99.77" /var/log/apache2/access.log | grep " 200 "']
       : lab.id === 'lab-22-1'
       ? ['cat capture_summary.pcap.txt', 'grep "DNS" capture_summary.pcap.txt', 'grep "4444" capture_summary.pcap.txt']
+      : lab.id === 'lab-23-1'
+      ? ['ping -c 4 10.10.10.15', 'nmap -sV 10.10.10.15', 'curl -I http://10.10.10.15', 'nslookup academy.lab && dig +short academy.lab', 'ss -tuln']
       : ['nmap 10.10.250.99 && gobuster dir -u http://10.10.250.99 -w common.txt', 'curl http://10.10.250.99/forge-notes.txt', 'ssh forgeuser@10.10.250.99', 'sudo -l && sudo find . -exec /bin/sh \\; -quit'];
 
   return (

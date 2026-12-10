@@ -10,6 +10,9 @@ export const STORAGE_KEYS = {
   TOTAL_XP: 'cyberforge_total_xp_v1',
   SCRATCHPAD: 'cyberforge_scratchpad_v1',
   TECH_MODE: 'cyberforge_tech_mode_v1',
+  BOOKMARKS: 'cyberforge.bookmarks',
+  RECENT_SEARCHES: 'cyberforge.recentSearches',
+  LEITNER: 'cyberforge.leitner',
   LAST_BACKUP_AT: 'cyberforge.lastBackupAt'
 } as const;
 

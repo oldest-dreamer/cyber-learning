@@ -376,6 +376,202 @@ export const THM_ROOMS: Record<string, ThmRoomRef> = {
         access: 'check'
       }
     ]
+  },
+
+  'mod-24': {
+    name: 'Linux Fundamentals Part 2',
+    slug: 'linuxfundamentalspart2',
+    access: 'check',
+    why: 'Practice opening, editing, and saving files directly inside a live Linux terminal over SSH without needing a graphical desktop.',
+    tasksToDo: [
+      'Connect to the deployed Linux machine over SSH and practice creating and editing text files in nano (Ctrl+O to save, Ctrl+X to exit)',
+      'Open a practice file in vim to drill switching between Normal Mode (Esc) and Insert Mode (i), then exiting cleanly with :wq or :q!',
+      'Start a named tmux session (tmux new -s box1) and practice splitting panes (Ctrl+B then % or ") to organize your terminal workspace'
+    ],
+    alsoTry: [
+      {
+        name: 'Tmux',
+        access: 'check'
+      }
+    ]
+  },
+
+  'mod-25': {
+    name: 'Linux Fundamentals Part 2',
+    slug: 'linuxfundamentalspart2',
+    access: 'check',
+    why: 'Practice inspecting Linux environment variables, locating command binaries across $PATH, and spotting unsafe relative command calls.',
+    tasksToDo: [
+      'Run env and echo $PATH on the deployed Linux machine to inspect active session variables and colon-separated search directories',
+      'Use which to locate the exact folder path (/usr/bin/...) where common Linux commands live',
+      'Practice exporting a custom environment variable and review how prepending a folder to $PATH changes which binary runs first'
+    ],
+    alsoTry: [
+      {
+        name: 'Linux PrivEsc',
+        slug: 'linprivesc',
+        access: 'free'
+      }
+    ]
+  },
+
+  'mod-26': {
+    name: 'Linux Fundamentals Part 3',
+    slug: 'linuxfundamentalspart3',
+    access: 'premium',
+    why: 'Practice hosting a quick Python HTTP server and transferring files cleanly between machines using wget and scp.',
+    tasksToDo: [
+      'Focus specifically on the transferring files section using python3 -m http.server and wget into a writable directory like /tmp',
+      'Practice copying files securely over SSH using scp <source> <destination>',
+      'Run ss -tuln on the deployed machine to inspect which ports listen on 0.0.0.0 versus local-only 127.0.0.1'
+    ],
+    alsoTry: [
+      {
+        name: 'Network Services',
+        slug: 'networkservices',
+        access: 'free'
+      }
+    ]
+  },
+
+  'mod-27': {
+    name: 'Burp Suite: The Basics',
+    access: 'check',
+    why: 'Get hands-on practice launching Burp Suite, opening its built-in browser, inspecting HTTP History, and editing live requests.',
+    tasksToDo: [
+      'Open Burp Suite on the AttackBox and launch Burp’s built-in browser from Proxy -> Intercept with zero proxy configuration',
+      'Browse the target web app with Intercept turned OFF and review the captured requests and responses inside Proxy -> HTTP History',
+      'Send an interesting request from HTTP History to Repeater (Ctrl+R), modify a parameter or header, and click Send to inspect the server’s response'
+    ],
+    alsoTry: [
+      {
+        name: 'HTTP in Detail',
+        access: 'check'
+      },
+      {
+        name: 'OWASP Juice Shop',
+        slug: 'owaspjuiceshop',
+        access: 'free'
+      }
+    ]
+  },
+
+  'mod-28': {
+    name: 'Windows Fundamentals 1',
+    access: 'check',
+    why: 'Get comfortable navigating a real Windows virtual machine, exploring C:\\Windows\\System32, user accounts, and core system tools.',
+    tasksToDo: [
+      'Explore the Windows file system structure (C:\\Users, C:\\Program Files, and C:\\Windows\\System32) inside the interactive Windows VM',
+      'Inspect local user accounts, groups, and token privileges using whoami and whoami /priv in Command Prompt and PowerShell',
+      'Review how Windows Services and the Registry manage background processes and system configuration'
+    ],
+    alsoTry: [
+      {
+        name: 'Windows Fundamentals 2',
+        access: 'check'
+      },
+      {
+        name: 'Windows PrivEsc',
+        access: 'free'
+      }
+    ]
+  },
+
+  'mod-29': {
+    name: 'Active Directory Basics',
+    access: 'check',
+    why: 'Explore how corporate Windows networks organize domains, users, OUs, and Group Policies on a hands-on Active Directory Domain Controller.',
+    tasksToDo: [
+      'Walk through how Active Directory domains, trees, forests, and Domain Controllers organize a corporate Windows network',
+      'Inspect Organizational Units (OUs), security groups (such as Domain Admins), and how Group Policy Objects (GPOs) push rules to domain computers',
+      'Review how Kerberos authentication issues TGT and TGS tickets to verify domain users without sending plaintext passwords'
+    ],
+    alsoTry: [
+      {
+        name: 'Windows Fundamentals 1',
+        access: 'check'
+      }
+    ]
+  },
+
+  'mod-30': {
+    name: 'Cryptography Basics',
+    access: 'check',
+    why: 'Build a rock-solid foundation separating encoding from real encryption, and see how symmetric and asymmetric keys protect data.',
+    tasksToDo: [
+      'Review the core differences between reversible encoding (Base64, Hex), keyed encryption (AES, RSA), and one-way hashing (SHA-256)',
+      'Practice decoding Base64, Hexadecimal, and ROT13 strings using Linux CLI pipes (base64 -d, xxd -r -p, tr) or CyberChef',
+      'Compare how Symmetric encryption uses one shared key while Asymmetric encryption pairs a Public Key with a Private Key'
+    ],
+    alsoTry: [
+      {
+        name: 'Hashing - Crypto 101',
+        access: 'check'
+      },
+      {
+        name: 'Crack the hash',
+        access: 'free'
+      }
+    ]
+  },
+
+  'mod-31': {
+    name: 'CTF collection Vol.1',
+    access: 'free',
+    why: 'Put your 5-step file forensics and steganography checklist to work on 20 bite-sized beginner CTF challenges.',
+    tasksToDo: [
+      'Run file and exiftool on downloaded challenge images to check their real Magic Bytes and uncover hidden metadata comments',
+      'Pipe strings into grep (strings <file> | grep -i thm) to pull readable flags out of binary and image files',
+      'Use binwalk -e and steghide extract -sf on the steganography tasks to carve out embedded archives and hidden text files'
+    ],
+    alsoTry: [
+      {
+        name: 'Brooklyn Nine Nine',
+        access: 'free'
+      }
+    ]
+  },
+
+  'mod-32': {
+    name: 'OhSINT',
+    access: 'free',
+    why: 'Solve a classic beginner OSINT investigation starting from a single downloadable photo and tracing public clues step by step.',
+    tasksToDo: [
+      'Run exiftool on the challenge photo to extract the fictional persona’s username and copyright metadata',
+      'Use search engine operators and public code/social pages tied to that username to uncover archived posts and commit history clues',
+      'Practice combining passive domain, DNS, and Wayback Machine checks without sending a single scan packet'
+    ],
+    alsoTry: [
+      {
+        name: 'Google Dorking',
+        access: 'free'
+      },
+      {
+        name: 'Passive Reconnaissance',
+        access: 'check'
+      }
+    ]
+  },
+
+  'mod-33': {
+    name: 'Threat Intelligence Tools',
+    access: 'check',
+    why: 'Practice analyzing real-world Indicators of Compromise (IOCs) safely and mapping adversary behavior using the Pyramid of Pain and MITRE ATT&CK.',
+    tasksToDo: [
+      'Inspect sample file hashes, IP addresses, and suspicious URLs using threat-intelligence lookup tools without exposing private files',
+      'Walk through the 6 levels of the Pyramid of Pain from trivial file hashes at the bottom to durable behavioral TTPs at the top',
+      'Look up real attacker Tactics ("Why") and Techniques ("How" T-numbers) inside the MITRE ATT&CK matrix'
+    ],
+    alsoTry: [
+      {
+        name: 'MITRE',
+        access: 'check'
+      },
+      {
+        name: 'Intro to Cyber Threat Intel',
+        access: 'check'
+      }
+    ]
   }
 };
 

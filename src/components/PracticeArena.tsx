@@ -27,6 +27,19 @@ import {
   COMMAND_FLASHCARDS,
   CommandFlashcard
 } from '../data/flashcardsData';
+import {
+  LeitnerState,
+  LeitnerBoxNumber,
+  BOX_BADGE_LABELS,
+  getLeitnerState,
+  recordCardReview,
+  resetLeitnerState,
+  getDueCards,
+  getBoxCounts,
+  getCardBox,
+  getNextReviewButtonLabel,
+  isCardDueNow
+} from '../lib/leitner';
 
 export type FlashcardMasteryStatus = 'mastered' | 'review';
 
@@ -207,45 +220,47 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
   };
 
   // =========================================================================
-  // MODE 3: COMMAND FLASHCARDS (54 FLIP-CARDS WITH PRIORITY QUEUE) STATE
+  // MODE 3: COMMAND FLASHCARDS (54 FLIP-CARDS WITH LEITNER SPACED REPETITION)
   // =========================================================================
   const [flashcardCategory, setFlashcardCategory] = useState<'All' | FlashcardCategory>('All');
-  const [onlyMissedFilter, setOnlyMissedFilter] = useState<boolean>(false);
+  const [flashcardStudyMode, setFlashcardStudyMode] = useState<'due' | 'all'>('due');
+  const [leitnerState, setLeitnerState] = useState<LeitnerState>(() => getLeitnerState());
   const [isCardFlipped, setIsCardFlipped] = useState<boolean>(false);
   const [activeCardId, setActiveCardId] = useState<string>(COMMAND_FLASHCARDS[0].id);
 
-  const masteredFlashcardCount = COMMAND_FLASHCARDS.filter(
-    (c) => flashcardStatus[c.id] === 'mastered'
-  ).length;
-  const reviewFlashcardCount = COMMAND_FLASHCARDS.filter(
-    (c) => flashcardStatus[c.id] === 'review'
-  ).length;
+  const boxCounts = getBoxCounts(COMMAND_FLASHCARDS, leitnerState);
 
-  // Priority-sort cards so missed ("review") cards ALWAYS come first, then unseen, then mastered
-  const getPriorityWeight = (cardId: string): number => {
-    const st = flashcardStatus[cardId];
-    if (st === 'review') return 0; // Missed / Review Again prioritized first!
-    if (!st) return 1; // Unseen next
-    return 2; // Mastered ("Got It") last
-  };
+  const masteredFlashcardCount = COMMAND_FLASHCARDS.filter(
+    (c) => getCardBox(leitnerState, c.id) >= 3 || flashcardStatus[c.id] === 'mastered'
+  ).length;
 
   const categoryFilteredCards =
     flashcardCategory === 'All'
       ? COMMAND_FLASHCARDS
       : COMMAND_FLASHCARDS.filter((c) => c.category === flashcardCategory);
 
-  const activeDeck: CommandFlashcard[] = [...categoryFilteredCards]
-    .filter((c) => (!onlyMissedFilter ? true : flashcardStatus[c.id] === 'review'))
-    .sort((a, b) => {
-      const wDiff = getPriorityWeight(a.id) - getPriorityWeight(b.id);
-      return wDiff !== 0 ? wDiff : a.number - b.number;
-    });
+  const dueCardsInCategory = getDueCards(
+    COMMAND_FLASHCARDS,
+    leitnerState,
+    flashcardCategory
+  );
+
+  const practiceAllSortedCards = [...categoryFilteredCards].sort((a, b) => {
+    const boxDiff = getCardBox(leitnerState, a.id) - getCardBox(leitnerState, b.id);
+    if (boxDiff !== 0) return boxDiff;
+    return a.number - b.number;
+  });
+
+  const activeDeck: CommandFlashcard[] =
+    flashcardStudyMode === 'due' ? dueCardsInCategory : practiceAllSortedCards;
 
   const currentFlashcard: CommandFlashcard =
     activeDeck.find((c) => c.id === activeCardId) ||
     activeDeck[0] ||
     categoryFilteredCards[0] ||
     COMMAND_FLASHCARDS[0];
+
+  const currentCardBox: LeitnerBoxNumber = getCardBox(leitnerState, currentFlashcard.id);
 
   const currentDeckIndex = Math.max(
     0,
@@ -257,16 +272,34 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
   }, [currentFlashcard.id]);
 
   const handleGradeFlashcard = (status: FlashcardMasteryStatus) => {
-    // Pick the next card in the prioritized queue before updating status
+    const known = status === 'mastered';
     const remainingPool = activeDeck.filter((c) => c.id !== currentFlashcard.id);
+    const updatedLeitner = recordCardReview(currentFlashcard.id, known);
+    setLeitnerState(updatedLeitner);
     onMarkFlashcard(currentFlashcard.id, status);
     setIsCardFlipped(false);
 
-    if (remainingPool.length > 0) {
-      // Advance to next card in queue (or wrap around to top of priority queue)
+    if (flashcardStudyMode === 'due') {
+      const nextDuePool = getDueCards(
+        COMMAND_FLASHCARDS,
+        updatedLeitner,
+        flashcardCategory
+      ).filter((c) => c.id !== currentFlashcard.id);
+
+      if (nextDuePool.length > 0) {
+        const nextIdx = currentDeckIndex < nextDuePool.length ? currentDeckIndex : 0;
+        setActiveCardId(nextDuePool[nextIdx].id);
+      }
+    } else if (remainingPool.length > 0) {
       const nextIdx = currentDeckIndex < remainingPool.length ? currentDeckIndex : 0;
       setActiveCardId(remainingPool[nextIdx].id);
     }
+  };
+
+  const handleResetAllFlashcards = () => {
+    const cleared = resetLeitnerState();
+    setLeitnerState(cleared);
+    onResetFlashcards();
   };
 
   return (
@@ -824,11 +857,11 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
       )}
 
       {/* =====================================================================
-          MODE 3: COMMAND FLASHCARDS (54 HIGH-VALUE FLIP-CARDS)
+          MODE 3: COMMAND FLASHCARDS (54 HIGH-VALUE FLIP-CARDS + LEITNER 5-BOX)
       ===================================================================== */}
       {activeMode === 'flashcards' && (
         <div className="space-y-6">
-          {/* Category Filter + Mastery Stats + Priority Queue Controls */}
+          {/* Category Filter + Mode Toggle + Compact 5-Box Leitner Status Bar */}
           <section className="border border-slate-800 bg-slate-900/50 rounded-xl p-5 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               {/* 6 Category Filters + All 54 Cards */}
@@ -846,16 +879,16 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                       type="button"
                       onClick={() => {
                         setFlashcardCategory(cat);
-                        setOnlyMissedFilter(false);
-                        const pool =
-                          cat === 'All'
-                            ? COMMAND_FLASHCARDS
-                            : COMMAND_FLASHCARDS.filter((c) => c.category === cat);
-                        const sorted = [...pool].sort((a, b) => {
-                          const wDiff = getPriorityWeight(a.id) - getPriorityWeight(b.id);
-                          return wDiff !== 0 ? wDiff : a.number - b.number;
-                        });
-                        if (sorted[0]) setActiveCardId(sorted[0].id);
+                        const nextDue = getDueCards(COMMAND_FLASHCARDS, leitnerState, cat);
+                        if (flashcardStudyMode === 'due' && nextDue[0]) {
+                          setActiveCardId(nextDue[0].id);
+                        } else {
+                          const pool =
+                            cat === 'All'
+                              ? COMMAND_FLASHCARDS
+                              : COMMAND_FLASHCARDS.filter((c) => c.category === cat);
+                          if (pool[0]) setActiveCardId(pool[0].id);
+                        }
                       }}
                       className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-colors cursor-pointer ${
                         isSelected
@@ -869,97 +902,156 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                 })}
               </div>
 
-              {/* Missed-Only Queue Toggle + Reset Deck */}
+              {/* Clean Mode Toggle: "Due Now (Spaced Repetition)" vs "Practice All Cards" + Reset */}
               <div className="flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const nextVal = !onlyMissedFilter;
-                    setOnlyMissedFilter(nextVal);
-                    if (nextVal) {
-                      const firstMissed = categoryFilteredCards.find(
-                        (c) => flashcardStatus[c.id] === 'review'
-                      );
-                      if (firstMissed) setActiveCardId(firstMissed.id);
-                    }
-                  }}
-                  className={`px-3 py-1.5 text-xs font-mono font-semibold rounded-lg border transition-colors cursor-pointer ${
-                    onlyMissedFilter
-                      ? 'bg-rose-600 text-white border-rose-400'
-                      : 'bg-slate-950 text-amber-300 border-amber-700/60 hover:bg-slate-900'
-                  }`}
-                >
-                  {onlyMissedFilter
-                    ? `Showing Review Queue Only (${reviewFlashcardCount})`
-                    : `Review Queue Prioritized First (${reviewFlashcardCount} Marked)`}
-                </button>
-
-                {(masteredFlashcardCount > 0 || reviewFlashcardCount > 0) && (
+                <div className="inline-flex p-1 bg-slate-950 border border-slate-800 rounded-xl gap-1">
                   <button
                     type="button"
-                    onClick={onResetFlashcards}
+                    onClick={() => {
+                      setFlashcardStudyMode('due');
+                      if (dueCardsInCategory[0]) {
+                        setActiveCardId(dueCardsInCategory[0].id);
+                      }
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                      flashcardStudyMode === 'due'
+                        ? 'bg-emerald-600 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Due Now (Spaced Repetition)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setFlashcardStudyMode('all');
+                      if (practiceAllSortedCards[0]) {
+                        setActiveCardId(practiceAllSortedCards[0].id);
+                      }
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+                      flashcardStudyMode === 'all'
+                        ? 'bg-cyan-600 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Practice All Cards
+                  </button>
+                </div>
+
+                {Object.keys(leitnerState).length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleResetAllFlashcards}
                     className="px-2.5 py-1.5 text-xs font-mono text-slate-400 hover:text-slate-200 bg-slate-950 border border-slate-800 rounded-lg inline-flex items-center gap-1 cursor-pointer"
-                    title="Reset flashcard mastery progress"
+                    title="Reset Leitner boxes and flashcard mastery"
                   >
                     <RotateCcw className="w-3.5 h-3.5" />
-                    Reset Mastery
+                    Reset Boxes
                   </button>
                 )}
               </div>
             </div>
 
-            {/* Mastery Scoreboard Bar */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-slate-800/80">
-              <div className="p-3 rounded-xl bg-emerald-950/30 border border-emerald-700/50 flex items-center justify-between">
-                <span className="text-xs text-emerald-300 font-semibold inline-flex items-center gap-1.5">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                  Mastered ("Got It")
-                </span>
-                <span className="font-mono text-sm font-bold text-emerald-300">
-                  {masteredFlashcardCount} / {COMMAND_FLASHCARDS.length}
-                </span>
-              </div>
+            {/* Compact 5-Box Leitner Status Bar showing Box 1–5 counts and "Due Now: X" */}
+            <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5 pt-2 border-t border-slate-800/80">
+              {(
+                [
+                  {
+                    box: 1 as LeitnerBoxNumber,
+                    title: 'Box 1 · Learning',
+                    interval: '0d (Now)',
+                    count: boxCounts.box1,
+                    style: 'bg-amber-950/30 border-amber-700/50 text-amber-300'
+                  },
+                  {
+                    box: 2 as LeitnerBoxNumber,
+                    title: 'Box 2 · +1 Day',
+                    interval: '1d Interval',
+                    count: boxCounts.box2,
+                    style: 'bg-slate-950 border-slate-800 text-cyan-300'
+                  },
+                  {
+                    box: 3 as LeitnerBoxNumber,
+                    title: 'Box 3 · +3 Days',
+                    interval: '3d Interval',
+                    count: boxCounts.box3,
+                    style: 'bg-slate-950 border-slate-800 text-cyan-300'
+                  },
+                  {
+                    box: 4 as LeitnerBoxNumber,
+                    title: 'Box 4 · +7 Days',
+                    interval: '7d Interval',
+                    count: boxCounts.box4,
+                    style: 'bg-slate-950 border-slate-800 text-emerald-300'
+                  },
+                  {
+                    box: 5 as LeitnerBoxNumber,
+                    title: 'Box 5 · Mastered',
+                    interval: '14d Interval',
+                    count: boxCounts.box5,
+                    style: 'bg-emerald-950/30 border-emerald-700/50 text-emerald-300'
+                  }
+                ] as const
+              ).map((item) => (
+                <div
+                  key={item.box}
+                  className={`p-2.5 rounded-xl border flex flex-col justify-between ${item.style}`}
+                >
+                  <div className="flex items-center justify-between text-xs font-semibold">
+                    <span>{item.title}</span>
+                    <span className="font-mono text-sm font-bold">{item.count}</span>
+                  </div>
+                  <div className="text-[10px] font-mono opacity-80 mt-0.5">
+                    {item.interval}
+                  </div>
+                </div>
+              ))}
 
-              <div className="p-3 rounded-xl bg-amber-950/30 border border-amber-700/50 flex items-center justify-between">
-                <span className="text-xs text-amber-300 font-semibold inline-flex items-center gap-1.5">
-                  <RotateCcw className="w-4 h-4 text-amber-400" />
-                  Prioritized for Review Again
-                </span>
-                <span className="font-mono text-sm font-bold text-amber-300">
-                  {reviewFlashcardCount} Cards
-                </span>
-              </div>
-
-              <div className="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between">
-                <span className="text-xs text-slate-400">
-                  Unseen / Remaining in Deck
-                </span>
-                <span className="font-mono text-sm font-bold text-slate-200">
-                  {COMMAND_FLASHCARDS.length - masteredFlashcardCount - reviewFlashcardCount} Cards
-                </span>
+              <div className="p-2.5 rounded-xl bg-emerald-950/40 border border-emerald-500/60 flex flex-col justify-between text-emerald-200">
+                <div className="flex items-center justify-between text-xs font-bold">
+                  <span>Due Now: {boxCounts.dueCount}</span>
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                </div>
+                <div className="text-[10px] font-mono text-emerald-300/90 mt-0.5">
+                  {flashcardCategory === 'All'
+                    ? `${dueCardsInCategory.length} due across all`
+                    : `${dueCardsInCategory.length} due in category`}
+                </div>
               </div>
             </div>
           </section>
 
-          {/* If user toggled "Only Missed" but hasn't marked any card "Review Again" yet */}
-          {onlyMissedFilter && activeDeck.length === 0 ? (
-            <section className="border border-emerald-500/40 bg-slate-900/60 rounded-xl p-8 text-center space-y-4">
-              <CheckCircle2 className="w-10 h-10 text-emerald-400 mx-auto" />
-              <div className="space-y-1">
-                <h2 className="text-lg font-bold text-slate-100">
-                  Zero Cards Waiting in Your "Review Again" Queue!
+          {/* If 0 cards are due in Due Mode, show clean "All caught up for today!" state */}
+          {flashcardStudyMode === 'due' && activeDeck.length === 0 ? (
+            <section className="border border-emerald-500/50 bg-slate-900/70 rounded-xl p-8 text-center space-y-4">
+              <CheckCircle2 className="w-12 h-12 text-emerald-400 mx-auto" />
+              <div className="space-y-1.5 max-w-xl mx-auto">
+                <div className="text-xs font-mono text-emerald-400 font-semibold uppercase tracking-wider">
+                  LEITNER SPACED REPETITION · ZERO CARDS DUE NOW
+                </div>
+                <h2 className="text-xl font-bold text-slate-100">
+                  All caught up for today!
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-300">
-                  You have no cards marked "Review Again" in this category. Switch back to the full deck to study all 54 cards.
+                <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
+                  Every card in {flashcardCategory === 'All' ? 'your 54-card deck' : `"${flashcardCategory}"`} has been scheduled into a future Leitner review box (Boxes 2–5). Want to keep drilling anyway? Switch to Practice All Cards below!
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setOnlyMissedFilter(false)}
-                className="px-4 py-2 text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg cursor-pointer"
-              >
-                Show Full Prioritized Deck
-              </button>
+              <div className="pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFlashcardStudyMode('all');
+                    if (practiceAllSortedCards[0]) {
+                      setActiveCardId(practiceAllSortedCards[0].id);
+                    }
+                  }}
+                  className="px-5 py-2.5 text-xs sm:text-sm font-bold bg-cyan-500 hover:bg-cyan-400 text-slate-950 rounded-xl inline-flex items-center gap-2 transition-colors cursor-pointer shadow-md"
+                >
+                  <Layers className="w-4 h-4" />
+                  Switch to Practice All Cards ({categoryFilteredCards.length} Cards)
+                </button>
+              </div>
             </section>
           ) : (
             /* Main Interactive 2-Sided Flip-Card */
@@ -968,7 +1060,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                 className={`border-2 rounded-2xl p-6 sm:p-8 transition-all ${
                   isCardFlipped
                     ? 'bg-slate-900/90 border-emerald-500/70'
-                    : flashcardStatus[currentFlashcard.id] === 'review'
+                    : currentCardBox === 1
                     ? 'bg-slate-900/75 border-amber-500/70'
                     : 'bg-slate-900/70 border-slate-800'
                 }`}
@@ -982,16 +1074,17 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                     <span className="px-2.5 py-1 text-xs font-mono bg-slate-950 text-cyan-300 border border-slate-800 rounded">
                       {currentFlashcard.category}
                     </span>
-                    {flashcardStatus[currentFlashcard.id] === 'review' && (
-                      <span className="px-2.5 py-1 text-xs font-mono font-bold bg-amber-950/80 text-amber-300 border border-amber-500/60 rounded">
-                        ★ Prioritized: Review Again
-                      </span>
-                    )}
-                    {flashcardStatus[currentFlashcard.id] === 'mastered' && (
-                      <span className="px-2.5 py-1 text-xs font-mono font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/60 rounded">
-                        ✓ Mastered ("Got It")
-                      </span>
-                    )}
+                    <span
+                      className={`px-2.5 py-1 text-xs font-mono font-bold rounded border ${
+                        currentCardBox === 5
+                          ? 'bg-emerald-950/80 text-emerald-300 border-emerald-500/60'
+                          : currentCardBox >= 2
+                          ? 'bg-cyan-950/80 text-cyan-300 border-cyan-500/60'
+                          : 'bg-amber-950/80 text-amber-300 border-amber-500/60'
+                      }`}
+                    >
+                      {BOX_BADGE_LABELS[currentCardBox]}
+                    </span>
                   </div>
 
                   <span className="text-xs font-mono text-slate-400">
@@ -1006,7 +1099,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                       FRONT OF CARD · REAL-WORLD BEGINNER GOAL
                     </div>
                     <h2 className="text-xl sm:text-2xl font-bold text-slate-100 leading-relaxed">
-                      "{currentFlashcard.frontGoal}"
+                      &quot;{currentFlashcard.frontGoal}&quot;
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-400">
                       Say or picture the exact Linux/CTF command and its flags in your head, then flip the card to check your answer.
@@ -1085,11 +1178,12 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                       </p>
                     </div>
 
-                    {/* 4. "Got It" and "Review Again" Action Buttons */}
+                    {/* 4. "Got It" and "Review Again" Action Buttons with Leitner Box Intervals */}
                     <div className="pt-2 border-t border-slate-800 flex flex-wrap items-center justify-between gap-3">
                       <div className="text-xs text-slate-400">
                         Did you know this command and its flags? Clicking{' '}
-                        <strong className="text-amber-300">Review Again</strong> keeps this card at the front of your deck.
+                        <strong className="text-amber-300">Review Again</strong> resets this card to{' '}
+                        <strong className="text-amber-300">Box 1 (Due Now)</strong>.
                       </div>
 
                       <div className="flex flex-wrap items-center gap-3">
@@ -1099,7 +1193,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                           className="px-4 py-2.5 text-xs sm:text-sm font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/70 rounded-xl inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <RotateCcw className="w-4 h-4 text-amber-400" />
-                          Review Again (Prioritize First)
+                          Review Again -&gt; Box 1 (Now)
                         </button>
 
                         <button
@@ -1108,7 +1202,7 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                           className="px-5 py-2.5 text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-slate-950 rounded-xl inline-flex items-center gap-2 transition-colors cursor-pointer"
                         >
                           <CheckCircle2 className="w-4 h-4" />
-                          Got It (+15 XP · Mastered)
+                          {getNextReviewButtonLabel(currentCardBox)}
                         </button>
                       </div>
                     </div>
@@ -1116,32 +1210,38 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                 )}
               </div>
 
-              {/* Prioritized Deck Navigator Grid (Review Cards Shown First!) */}
+              {/* Prioritized Deck Navigator Grid */}
               <div className="border border-slate-800 bg-slate-900/50 rounded-xl p-5 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="font-semibold text-slate-200">
-                    Prioritized Deck Queue (Missed "Review Again" Cards Float to the Front):
+                    {flashcardStudyMode === 'due'
+                      ? 'Due Now Queue (Box 1 First, Then Oldest Due):'
+                      : 'All Cards in Category (Sorted Box 1 → Box 5):'}
                   </span>
                   <div className="flex items-center gap-3 text-[11px] font-mono">
-                    <span className="text-amber-300">★ Review Again</span>
-                    <span className="text-slate-400">○ Unseen</span>
-                    <span className="text-emerald-400">✓ Got It</span>
+                    <span className="text-amber-300">Box 1 (Learning)</span>
+                    <span className="text-cyan-300">Boxes 2–4 (Reviewing)</span>
+                    <span className="text-emerald-400">Box 5 (Mastered)</span>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-3 sm:grid-cols-6 md:grid-cols-9 gap-2">
                   {activeDeck.map((card) => {
-                    const st = flashcardStatus[card.id];
+                    const cBox = getCardBox(leitnerState, card.id);
+                    const dueNow = isCardDueNow(card.id, leitnerState);
                     const isSelected = card.id === currentFlashcard.id;
 
                     let pillStyle =
                       'bg-slate-950/70 border-slate-800 text-slate-300 hover:border-slate-700';
-                    if (st === 'review') {
-                      pillStyle =
-                        'bg-amber-950/60 border-amber-500/70 text-amber-200 font-semibold';
-                    } else if (st === 'mastered') {
+                    if (cBox === 5) {
                       pillStyle =
                         'bg-emerald-950/50 border-emerald-600/60 text-emerald-300';
+                    } else if (cBox >= 2) {
+                      pillStyle =
+                        'bg-cyan-950/50 border-cyan-600/60 text-cyan-200';
+                    } else if (leitnerState[card.id]?.reviews > 0) {
+                      pillStyle =
+                        'bg-amber-950/60 border-amber-500/70 text-amber-200 font-semibold';
                     }
 
                     if (isSelected) {
@@ -1154,13 +1254,11 @@ export const PracticeArena: React.FC<PracticeArenaProps> = ({
                         type="button"
                         onClick={() => setActiveCardId(card.id)}
                         className={`p-2 rounded-lg border text-left transition-all cursor-pointer flex flex-col justify-between ${pillStyle}`}
-                        title={card.frontGoal}
+                        title={`${card.frontGoal} (${BOX_BADGE_LABELS[cBox]}${dueNow ? ' · Due Now' : ''})`}
                       >
                         <div className="flex items-center justify-between text-[11px] font-mono">
                           <span>#{card.number}</span>
-                          <span>
-                            {st === 'review' ? '★' : st === 'mastered' ? '✓' : '○'}
-                          </span>
+                          <span>B{cBox}</span>
                         </div>
                         <div className="text-[10px] font-mono truncate mt-1 opacity-85">
                           {card.exactCommand.split(' ')[0]}

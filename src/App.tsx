@@ -27,6 +27,16 @@ import {
 import { CURRICULUM_STAGES } from './data/curriculum';
 import { PREFLIGHT_STAGE } from './data/preflight';
 import { STAGE9_MISSING_ESSENTIALS } from './data/stage9_mod23';
+import { STAGE9_MODULE_24 } from './data/stage9_mod24';
+import { STAGE9_MODULE_25 } from './data/stage9_mod25';
+import { STAGE9_MODULE_26 } from './data/stage9_mod26';
+import { STAGE10_WEB_WINDOWS_ADDONS } from './data/stage10_mod27';
+import { STAGE10_MODULE_28 } from './data/stage10_mod28';
+import { STAGE10_MODULE_29 } from './data/stage10_mod29';
+import { STAGE11_CTF_EXTRA_SKILLS } from './data/stage11_mod30';
+import { STAGE11_MODULE_31 } from './data/stage11_mod31';
+import { STAGE11_MODULE_32 } from './data/stage11_mod32';
+import { STAGE11_MODULE_33 } from './data/stage11_mod33';
 import { GLOSSARY_TERMS } from './data/glossaryAndCheatsheet';
 import { Lesson, ModuleItem, StageItem } from './types/academy';
 import { LessonView } from './components/LessonView';
@@ -44,9 +54,45 @@ import { SettingsModal } from './components/SettingsModal';
 import { shouldShowBackupReminderDot } from './lib/backup';
 import { GlobalSearch } from './components/GlobalSearch';
 
-// Ensure Stage 9 bonus modules are registered in the shared CURRICULUM_STAGES array read by Global Search
+// Register Modules 24, 25, and 26 under Stage 9: Missing Essentials in order
+if (!STAGE9_MISSING_ESSENTIALS.modules.some((m) => m.id === STAGE9_MODULE_24.id)) {
+  STAGE9_MISSING_ESSENTIALS.modules.push(STAGE9_MODULE_24);
+}
+if (!STAGE9_MISSING_ESSENTIALS.modules.some((m) => m.id === STAGE9_MODULE_25.id)) {
+  STAGE9_MISSING_ESSENTIALS.modules.push(STAGE9_MODULE_25);
+}
+if (!STAGE9_MISSING_ESSENTIALS.modules.some((m) => m.id === STAGE9_MODULE_26.id)) {
+  STAGE9_MISSING_ESSENTIALS.modules.push(STAGE9_MODULE_26);
+}
+
+// Register Modules 28 and 29 under Stage 10: Web & Windows Add-ons in order
+if (!STAGE10_WEB_WINDOWS_ADDONS.modules.some((m) => m.id === STAGE10_MODULE_28.id)) {
+  STAGE10_WEB_WINDOWS_ADDONS.modules.push(STAGE10_MODULE_28);
+}
+if (!STAGE10_WEB_WINDOWS_ADDONS.modules.some((m) => m.id === STAGE10_MODULE_29.id)) {
+  STAGE10_WEB_WINDOWS_ADDONS.modules.push(STAGE10_MODULE_29);
+}
+
+// Register Modules 31, 32, and 33 under Stage 11: CTF Extra Skills in order
+if (!STAGE11_CTF_EXTRA_SKILLS.modules.some((m) => m.id === STAGE11_MODULE_31.id)) {
+  STAGE11_CTF_EXTRA_SKILLS.modules.push(STAGE11_MODULE_31);
+}
+if (!STAGE11_CTF_EXTRA_SKILLS.modules.some((m) => m.id === STAGE11_MODULE_32.id)) {
+  STAGE11_CTF_EXTRA_SKILLS.modules.push(STAGE11_MODULE_32);
+}
+if (!STAGE11_CTF_EXTRA_SKILLS.modules.some((m) => m.id === STAGE11_MODULE_33.id)) {
+  STAGE11_CTF_EXTRA_SKILLS.modules.push(STAGE11_MODULE_33);
+}
+
+// Ensure Stage 9, Stage 10, and Stage 11 bonus modules are registered in the shared CURRICULUM_STAGES array read by Global Search
 if (!CURRICULUM_STAGES.some((s) => s.id === STAGE9_MISSING_ESSENTIALS.id)) {
   CURRICULUM_STAGES.push(STAGE9_MISSING_ESSENTIALS);
+}
+if (!CURRICULUM_STAGES.some((s) => s.id === STAGE10_WEB_WINDOWS_ADDONS.id)) {
+  CURRICULUM_STAGES.push(STAGE10_WEB_WINDOWS_ADDONS);
+}
+if (!CURRICULUM_STAGES.some((s) => s.id === STAGE11_CTF_EXTRA_SKILLS.id)) {
+  CURRICULUM_STAGES.push(STAGE11_CTF_EXTRA_SKILLS);
 }
 
 // Strictly Stages 0–8 (Modules 1–22) for core progress %, Stage exams, and Certificate thresholds
@@ -116,7 +162,9 @@ export default function App() {
     'stage-6': true,
     'stage-7': true,
     'stage-8': true,
-    'stage-9': true
+    'stage-9': true,
+    'stage-10': true,
+    'stage-11': true
   });
 
   // Persistent state in localStorage
